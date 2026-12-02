@@ -59,9 +59,18 @@ fn the_first_visit_asks_for_json_with_inertia_headers() {
 #[test]
 fn an_unknown_version_is_learned_from_the_server() {
     let mock = Mock::new();
-    mock.reply(with_header(conflict("x-inertia-location", "http://app.test/users"), "x-inertia-version", "abc"));
-    mock.reply(page(json!({ "component": "Users/Index", "props": {}, "url": "/users", "version": "abc" })));
-    let client = Client::new(ClientConfig::parse("http://app.test").unwrap(), mock.clone());
+    mock.reply(with_header(
+        conflict("x-inertia-location", "http://app.test/users"),
+        "x-inertia-version",
+        "abc",
+    ));
+    mock.reply(page(
+        json!({ "component": "Users/Index", "props": {}, "url": "/users", "version": "abc" }),
+    ));
+    let client = Client::new(
+        ClientConfig::parse("http://app.test").unwrap(),
+        mock.clone(),
+    );
 
     block_on(client.visit("/users", VisitOptions::get())).unwrap();
 
@@ -73,7 +82,11 @@ fn an_unknown_version_is_learned_from_the_server() {
 #[test]
 fn a_strict_client_refuses_another_version() {
     let mock = Mock::new();
-    mock.reply(with_header(conflict("x-inertia-location", "/users"), "x-inertia-version", "2"));
+    mock.reply(with_header(
+        conflict("x-inertia-location", "/users"),
+        "x-inertia-version",
+        "2",
+    ));
     let mut config = ClientConfig::parse("http://app.test").unwrap();
     config.version = Some("1".into());
     config.version_policy = VersionPolicy::Strict;
@@ -87,8 +100,16 @@ fn a_strict_client_refuses_another_version() {
 #[test]
 fn failed_validation_redirects_back_with_errors_and_keeps_cookies() {
     let mock = Mock::new();
-    mock.reply(with_header(page(users_page()), "set-cookie", "XSRF-TOKEN=tok%3D1; Path=/"));
-    mock.reply(with_header(redirect(302, "/users/create"), "set-cookie", "session=s2; Path=/; HttpOnly"));
+    mock.reply(with_header(
+        page(users_page()),
+        "set-cookie",
+        "XSRF-TOKEN=tok%3D1; Path=/",
+    ));
+    mock.reply(with_header(
+        redirect(302, "/users/create"),
+        "set-cookie",
+        "session=s2; Path=/; HttpOnly",
+    ));
     mock.reply(page(json!({
         "component": "Users/Create",
         "props": { "errors": { "email": "The email field is required." } },
@@ -98,31 +119,52 @@ fn failed_validation_redirects_back_with_errors_and_keeps_cookies() {
     let client = client(&mock);
 
     block_on(client.visit("/users", VisitOptions::get())).unwrap();
-    let update = update(block_on(client.visit("/users", VisitOptions::post(json!({ "email": "" })))).unwrap());
+    let update = update(
+        block_on(client.visit("/users", VisitOptions::post(json!({ "email": "" })))).unwrap(),
+    );
 
     let post = mock.request(1);
     assert_eq!(post.method, Method::Post);
     assert_eq!(post.header("x-xsrf-token"), Some("tok=1"));
     assert_eq!(post.header("cookie"), Some("XSRF-TOKEN=tok%3D1"));
-    assert_eq!(post.header("referer"), Some("http://app.test/users"), "servers redirect back to the referer");
-    assert_eq!(String::from_utf8(post.body.unwrap().bytes).unwrap(), r#"{"email":""}"#);
+    assert_eq!(
+        post.header("referer"),
+        Some("http://app.test/users"),
+        "servers redirect back to the referer"
+    );
+    assert_eq!(
+        String::from_utf8(post.body.unwrap().bytes).unwrap(),
+        r#"{"email":""}"#
+    );
 
     let follow = mock.request(2);
-    assert_eq!(follow.method, Method::Get, "a 302 after POST is followed with GET");
+    assert_eq!(
+        follow.method,
+        Method::Get,
+        "a 302 after POST is followed with GET"
+    );
     assert!(follow.body.is_none());
     assert_eq!(follow.header("x-inertia"), Some("true"));
     assert!(follow.header("cookie").unwrap().contains("session=s2"));
-    assert!(follow.header("x-xsrf-token").is_none(), "GET requests carry no CSRF token");
+    assert!(
+        follow.header("x-xsrf-token").is_none(),
+        "GET requests carry no CSRF token"
+    );
 
     assert!(update.has_errors());
-    assert_eq!(update.errors.first("email"), Some("The email field is required."));
+    assert_eq!(
+        update.errors.first("email"),
+        Some("The email field is required.")
+    );
 }
 
 #[test]
 fn see_other_after_put_becomes_get() {
     let mock = Mock::new();
     mock.reply(redirect(303, "/users/1"));
-    mock.reply(page(json!({ "component": "Users/Show", "props": {}, "url": "/users/1", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "Users/Show", "props": {}, "url": "/users/1", "version": "1" }),
+    ));
     let client = client(&mock);
 
     block_on(client.visit("/users/1", VisitOptions::put(json!({ "name": "Ada" })))).unwrap();
@@ -179,13 +221,24 @@ fn partial_reloads_send_their_headers_and_merge() {
     let update = update(block_on(client.reload(VisitOptions::get().only(["statistics"]))).unwrap());
 
     let request = mock.request(1);
-    assert_eq!(request.header("x-inertia-partial-component"), Some("Users/Index"));
+    assert_eq!(
+        request.header("x-inertia-partial-component"),
+        Some("Users/Index")
+    );
     assert_eq!(request.header("x-inertia-partial-data"), Some("statistics"));
     assert!(!update.component_changed);
     assert_eq!(update.page.props["statistics"], json!({ "count": 2 }));
-    assert_eq!(update.page.props["users"], json!([{ "id": 1 }]), "props not requested are kept");
+    assert_eq!(
+        update.page.props["users"],
+        json!([{ "id": 1 }]),
+        "props not requested are kept"
+    );
     assert_eq!(update.page.props["auth"], json!({ "user": "ada" }));
-    assert_eq!(client.history().len(), 1, "a reload replaces the history entry");
+    assert_eq!(
+        client.history().len(),
+        1,
+        "a reload replaces the history entry"
+    );
 }
 
 #[test]
@@ -199,7 +252,10 @@ fn reset_props_are_requested_and_announced() {
     block_on(client.reload(VisitOptions::get().only(["statistics"]).reset(["users"]))).unwrap();
 
     let request = mock.request(1);
-    assert_eq!(request.header("x-inertia-partial-data"), Some("statistics,users"));
+    assert_eq!(
+        request.header("x-inertia-partial-data"),
+        Some("statistics,users")
+    );
     assert_eq!(request.header("x-inertia-reset"), Some("users"));
 }
 
@@ -229,9 +285,15 @@ fn deferred_groups_are_reported_and_loaded() {
     let (_, props) = first.deferred[1].clone();
     let loaded = update(block_on(client.load_deferred(props)).unwrap());
 
-    assert_eq!(mock.request(1).header("x-inertia-partial-data"), Some("chart"));
+    assert_eq!(
+        mock.request(1).header("x-inertia-partial-data"),
+        Some("chart")
+    );
     assert_eq!(loaded.page.props["chart"], json!([1, 2]));
-    assert!(loaded.deferred.is_empty(), "deferred loads don't trigger more loads");
+    assert!(
+        loaded.deferred.is_empty(),
+        "deferred loads don't trigger more loads"
+    );
     assert!(loaded.flash.is_empty(), "deferred loads don't replay flash");
     assert!(inertia_gpui::props::deferred::pending_groups(&loaded.page).len() == 1);
 }
@@ -252,19 +314,27 @@ fn once_props_are_announced_and_restored() {
     block_on(client.visit("/billing", VisitOptions::get())).unwrap();
     let update = update(block_on(client.visit("/checkout", VisitOptions::get())).unwrap());
 
-    assert_eq!(mock.request(1).header("x-inertia-except-once-props"), Some("plans"));
+    assert_eq!(
+        mock.request(1).header("x-inertia-except-once-props"),
+        Some("plans")
+    );
     assert_eq!(update.page.props["plans"], json!(["basic"]));
 }
 
 #[test]
 fn location_conflicts_to_other_origins_leave_the_app() {
     let mock = Mock::new();
-    mock.reply(conflict("x-inertia-location", "https://billing.stripe.test/session"));
+    mock.reply(conflict(
+        "x-inertia-location",
+        "https://billing.stripe.test/session",
+    ));
     let client = client(&mock);
 
     let outcome = block_on(client.visit("/subscribe", VisitOptions::post(json!({})))).unwrap();
 
-    assert!(matches!(outcome, VisitOutcome::External(url) if url.host_str() == Some("billing.stripe.test")));
+    assert!(
+        matches!(outcome, VisitOutcome::External(url) if url.host_str() == Some("billing.stripe.test"))
+    );
 }
 
 #[test]
@@ -272,7 +342,9 @@ fn location_conflicts_on_the_same_origin_become_full_visits() {
     let mock = Mock::new();
     mock.reply(page(users_page()));
     mock.reply(conflict("x-inertia-location", "/login"));
-    mock.reply(page(json!({ "component": "Auth/Login", "props": {}, "url": "/login", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "Auth/Login", "props": {}, "url": "/login", "version": "1" }),
+    ));
     let client = client(&mock);
 
     block_on(client.visit("/users", VisitOptions::get())).unwrap();
@@ -280,7 +352,10 @@ fn location_conflicts_on_the_same_origin_become_full_visits() {
 
     let request = mock.request(2);
     assert_eq!(request.url.path(), "/login");
-    assert!(request.header("x-inertia-partial-data").is_none(), "a full visit isn't partial");
+    assert!(
+        request.header("x-inertia-partial-data").is_none(),
+        "a full visit isn't partial"
+    );
     assert_eq!(update.page.component, "Auth/Login");
 }
 
@@ -288,10 +363,14 @@ fn location_conflicts_on_the_same_origin_become_full_visits() {
 fn fragment_redirects_keep_the_fragment() {
     let mock = Mock::new();
     mock.reply(conflict("x-inertia-redirect", "/users#created"));
-    mock.reply(page(json!({ "component": "Users/Index", "props": {}, "url": "/users", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "Users/Index", "props": {}, "url": "/users", "version": "1" }),
+    ));
     let client = client(&mock);
 
-    let update = update(block_on(client.visit("/users", VisitOptions::post(json!({ "name": "Ada" })))).unwrap());
+    let update = update(
+        block_on(client.visit("/users", VisitOptions::post(json!({ "name": "Ada" })))).unwrap(),
+    );
 
     assert_eq!(mock.request(1).method, Method::Get);
     assert_eq!(update.page.url, "/users#created");
@@ -325,7 +404,10 @@ fn non_inertia_responses_are_errors() {
 #[test]
 fn inertia_error_pages_are_installed_with_their_status() {
     let mock = Mock::new();
-    mock.reply(page_with_status(404, json!({ "component": "Errors/NotFound", "props": {}, "url": "/nope", "version": "1" })));
+    mock.reply(page_with_status(
+        404,
+        json!({ "component": "Errors/NotFound", "props": {}, "url": "/nope", "version": "1" }),
+    ));
     let client = client(&mock);
 
     let update = update(block_on(client.visit("/nope", VisitOptions::get())).unwrap());
@@ -338,7 +420,9 @@ fn inertia_error_pages_are_installed_with_their_status() {
 fn a_new_navigation_cancels_the_previous_one() {
     let mock = Mock::new();
     let slow = mock.reply_later();
-    mock.reply(page(json!({ "component": "B", "props": {}, "url": "/b", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "B", "props": {}, "url": "/b", "version": "1" }),
+    ));
     let client = client(&mock);
 
     // Futures are lazy: poll the first visit once so its request is sent.
@@ -349,7 +433,9 @@ fn a_new_navigation_cancels_the_previous_one() {
     let (first, second) = block_on(async {
         // The second visit completes first; then the slow response arrives.
         let second = second.await;
-        let _ = slow.send(page(json!({ "component": "A", "props": {}, "url": "/a", "version": "1" })));
+        let _ = slow.send(page(
+            json!({ "component": "A", "props": {}, "url": "/a", "version": "1" }),
+        ));
         (first.await, second)
     });
 
@@ -361,16 +447,22 @@ fn a_new_navigation_cancels_the_previous_one() {
 #[test]
 fn stale_background_responses_are_discarded() {
     let mock = Mock::new();
-    mock.reply(page(json!({ "component": "A", "props": { "x": 1 }, "url": "/a", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "A", "props": { "x": 1 }, "url": "/a", "version": "1" }),
+    ));
     let slow = mock.reply_later();
-    mock.reply(page(json!({ "component": "B", "props": {}, "url": "/b", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "B", "props": {}, "url": "/b", "version": "1" }),
+    ));
     let client = client(&mock);
 
     block_on(client.visit("/a", VisitOptions::get())).unwrap();
     let mut reload = Box::pin(client.reload(VisitOptions::get().only(["x"])));
     assert!((&mut reload).now_or_never().is_none());
     block_on(client.visit("/b", VisitOptions::get())).unwrap();
-    let _ = slow.send(page(json!({ "component": "A", "props": { "x": 2 }, "url": "/a", "version": "1" })));
+    let _ = slow.send(page(
+        json!({ "component": "A", "props": { "x": 2 }, "url": "/a", "version": "1" }),
+    ));
 
     assert!(matches!(block_on(reload).unwrap(), VisitOutcome::Discarded));
     assert_eq!(client.page().unwrap().component, "B");
@@ -379,7 +471,9 @@ fn stale_background_responses_are_discarded() {
 #[test]
 fn history_goes_back_without_a_request_and_clear_history_empties_it() {
     let mock = Mock::new();
-    mock.reply(page(json!({ "component": "A", "props": {}, "url": "/a", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "A", "props": {}, "url": "/a", "version": "1" }),
+    ));
     mock.reply(page(json!({ "component": "B", "props": {}, "url": "/b", "version": "1", "flash": { "ok": true } })));
     mock.reply(page(json!({ "component": "Login", "props": {}, "url": "/login", "version": "1", "clearHistory": true })));
     let client = client(&mock);
@@ -392,7 +486,10 @@ fn history_goes_back_without_a_request_and_clear_history_empties_it() {
     assert_eq!(back.page.component, "A");
     assert!(back.component_changed);
     let forward = client.forward().unwrap();
-    assert!(forward.page.flash.is_empty(), "flash isn't kept in the history");
+    assert!(
+        forward.page.flash.is_empty(),
+        "flash isn't kept in the history"
+    );
     assert_eq!(client.remembered("scroll"), Some(json!(120)));
     assert_eq!(mock.request_count(), 2);
 
@@ -405,14 +502,22 @@ fn history_goes_back_without_a_request_and_clear_history_empties_it() {
 #[test]
 fn uploads_use_multipart() {
     let mock = Mock::new();
-    mock.reply(page(json!({ "component": "A", "props": {}, "url": "/a", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "A", "props": {}, "url": "/a", "version": "1" }),
+    ));
     let client = client(&mock);
 
-    let options = VisitOptions::post(json!({ "title": "Doc" })).file("document", FilePart::new("a.txt", "text/plain", b"hello".to_vec()));
+    let options = VisitOptions::post(json!({ "title": "Doc" })).file(
+        "document",
+        FilePart::new("a.txt", "text/plain", b"hello".to_vec()),
+    );
     block_on(client.visit("/documents", options)).unwrap();
 
     let body = mock.request(0).body.unwrap();
-    assert!(body.content_type.starts_with("multipart/form-data; boundary="));
+    assert!(
+        body.content_type
+            .starts_with("multipart/form-data; boundary=")
+    );
     let text = String::from_utf8_lossy(&body.bytes);
     assert!(text.contains("filename=\"a.txt\""));
     assert!(text.contains("hello"));
@@ -427,22 +532,35 @@ fn error_bags_scope_errors() {
     })));
     let client = client(&mock);
 
-    let update = update(block_on(client.visit("/settings/password", VisitOptions::put(json!({})).error_bag("password")))
-        .unwrap());
+    let update = update(
+        block_on(client.visit(
+            "/settings/password",
+            VisitOptions::put(json!({})).error_bag("password"),
+        ))
+        .unwrap(),
+    );
 
-    assert_eq!(mock.request(0).header("x-inertia-error-bag"), Some("password"));
+    assert_eq!(
+        mock.request(0).header("x-inertia-error-bag"),
+        Some("password")
+    );
     assert_eq!(update.errors.first("current"), Some("Wrong password."));
 }
 
 #[test]
 fn prefetched_pages_answer_visits_without_a_request() {
     let mock = Mock::new();
-    mock.reply(page(json!({ "component": "A", "props": {}, "url": "/a", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "A", "props": {}, "url": "/a", "version": "1" }),
+    ));
     let client = client(&mock);
 
     block_on(client.prefetch("/a")).unwrap();
     assert_eq!(mock.request(0).header("purpose"), Some("prefetch"));
-    assert!(client.page().is_none(), "prefetching doesn't install the page");
+    assert!(
+        client.page().is_none(),
+        "prefetching doesn't install the page"
+    );
 
     let update = update(block_on(client.visit("/a", VisitOptions::get())).unwrap());
     assert_eq!(update.page.component, "A");
@@ -455,9 +573,16 @@ fn get_data_is_sent_as_query_string() {
     mock.reply(page(json!({ "component": "Users/Index", "props": {}, "url": "/users?search=ada", "version": "1" })));
     let client = client(&mock);
 
-    block_on(client.visit("/users", VisitOptions::get().data(json!({ "search": "ada" })))).unwrap();
+    block_on(client.visit(
+        "/users",
+        VisitOptions::get().data(json!({ "search": "ada" })),
+    ))
+    .unwrap();
 
-    assert_eq!(mock.request(0).url.as_str(), "http://app.test/users?search=ada");
+    assert_eq!(
+        mock.request(0).url.as_str(),
+        "http://app.test/users?search=ada"
+    );
     assert!(mock.request(0).body.is_none());
 }
 
@@ -484,10 +609,17 @@ fn infinite_scroll_loads_the_next_page() {
 
     let request = mock.request(1);
     assert_eq!(request.url.as_str(), "http://app.test/feed?page=2");
-    assert_eq!(request.header("x-inertia-infinite-scroll-merge-intent"), Some("append"));
+    assert_eq!(
+        request.header("x-inertia-infinite-scroll-merge-intent"),
+        Some("append")
+    );
     assert_eq!(update.page.props["posts"], json!([1, 2, 3, 4]));
     assert_eq!(update.page.url, "/feed", "infinite scroll keeps the URL");
-    assert!(client.load_scroll_page("posts", inertia_gpui::navigation::ScrollMergeIntent::Append).is_none());
+    assert!(
+        client
+            .load_scroll_page("posts", inertia_gpui::navigation::ScrollMergeIntent::Append)
+            .is_none()
+    );
 }
 
 #[test]

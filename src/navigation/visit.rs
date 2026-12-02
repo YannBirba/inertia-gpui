@@ -146,7 +146,8 @@ impl VisitOptions {
 
     /// Add a header.
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.headers.push((name.into().to_ascii_lowercase(), value.into()));
+        self.headers
+            .push((name.into().to_ascii_lowercase(), value.into()));
         self
     }
 
@@ -181,7 +182,10 @@ impl VisitOptions {
     }
 
     /// Report upload progress.
-    pub fn on_progress(mut self, progress: impl Fn(crate::transport::Progress) + Send + Sync + 'static) -> Self {
+    pub fn on_progress(
+        mut self,
+        progress: impl Fn(crate::transport::Progress) + Send + Sync + 'static,
+    ) -> Self {
         self.progress = Some(std::sync::Arc::new(progress));
         self
     }

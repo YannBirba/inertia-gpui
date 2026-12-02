@@ -36,20 +36,27 @@ impl LiveSubscriptions {
 
         for (prop, state) in &page.metadata.live_props {
             if let Some(throttle) = state.throttle {
-                plan.throttles.insert(prop.clone(), Duration::from_millis(throttle));
+                plan.throttles
+                    .insert(prop.clone(), Duration::from_millis(throttle));
             }
             for listener in &state.listeners {
                 let channel = listener.channel.wire_name();
-                let subscription = plan.subscriptions.entry(channel.clone()).or_insert_with(|| Subscription {
-                    channel: channel.clone(),
-                    kind: listener.channel.kind,
-                    events: Vec::new(),
-                });
+                let subscription = plan
+                    .subscriptions
+                    .entry(channel.clone())
+                    .or_insert_with(|| Subscription {
+                        channel: channel.clone(),
+                        kind: listener.channel.kind,
+                        events: Vec::new(),
+                    });
                 for event in &listener.events {
                     if !subscription.events.contains(event) {
                         subscription.events.push(event.clone());
                     }
-                    let props = plan.routes.entry((channel.clone(), event.clone())).or_default();
+                    let props = plan
+                        .routes
+                        .entry((channel.clone(), event.clone()))
+                        .or_default();
                     if !props.contains(prop) {
                         props.push(prop.clone());
                     }
@@ -93,7 +100,12 @@ impl LiveSubscriptions {
             self.last_refresh.insert(prop.clone(), now);
         }
 
-        Some(VisitOptions::get().only(props).background().preserve_state())
+        Some(
+            VisitOptions::get()
+                .only(props)
+                .background()
+                .preserve_state(),
+        )
     }
 }
 
@@ -134,13 +146,24 @@ mod tests {
         let mut plan = LiveSubscriptions::for_page(&page());
         let start = Instant::now();
 
-        let visit = plan.on_event("private-orders.1", "OrderUpdated", start).unwrap();
+        let visit = plan
+            .on_event("private-orders.1", "OrderUpdated", start)
+            .unwrap();
         assert_eq!(visit.only, ["order", "stats"]);
         assert!(visit.is_async);
 
-        let visit = plan.on_event("private-orders.1", "OrderUpdated", start + Duration::from_millis(10)).unwrap();
+        let visit = plan
+            .on_event(
+                "private-orders.1",
+                "OrderUpdated",
+                start + Duration::from_millis(10),
+            )
+            .unwrap();
         assert_eq!(visit.only, ["stats"]);
 
-        assert!(plan.on_event("private-orders.1", "Unknown", start).is_none());
+        assert!(
+            plan.on_event("private-orders.1", "Unknown", start)
+                .is_none()
+        );
     }
 }

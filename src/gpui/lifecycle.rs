@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use gpui::{App, Entity, Task, Window};
+use gpui::{App, Task, Window};
 
-use super::adapter::InertiaApp;
+use super::adapter::Navigator;
 use crate::navigation::VisitOptions;
 
 /// How a page is polled.
@@ -43,11 +43,14 @@ impl Poll {
 
     /// Start polling the current page. Polling stops when the returned task
     /// is dropped, when the component changes, or when the app is released.
-    pub fn start(self, app: &Entity<InertiaApp>, window: &mut Window, cx: &mut App) -> Task<()> {
-        let app = app.downgrade();
-        let component = app
-            .upgrade()
-            .and_then(|app| app.read(cx).component().map(str::to_owned));
+    ///
+    /// Safe to call from [`super::InertiaPage::new`]: it doesn't touch the
+    /// [`super::InertiaApp`] entity, which is busy mounting the page.
+    pub fn start(self, inertia: &Navigator, window: &mut Window, cx: &mut App) -> Task<()> {
+        let app = inertia.weak_app();
+        let component = inertia
+            .client()
+            .with_page(|page| page.map(|page| page.component.clone()));
 
         window.spawn(cx, async move |cx| {
             loop {

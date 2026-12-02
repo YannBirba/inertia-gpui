@@ -17,7 +17,12 @@ pub enum PropState {
 
 /// The state of a prop, by dotted path.
 pub fn prop_state(page: &Page, prop: &str) -> PropState {
-    if page.metadata.rescued_props.iter().any(|rescued| rescued == prop) {
+    if page
+        .metadata
+        .rescued_props
+        .iter()
+        .any(|rescued| rescued == prop)
+    {
         PropState::Rescued
     } else if page.get(prop).is_some() {
         PropState::Loaded

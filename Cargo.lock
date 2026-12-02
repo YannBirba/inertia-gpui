@@ -2954,8 +2954,10 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "inertia-gpui",
+ "inertia-gpui-demo-backend",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

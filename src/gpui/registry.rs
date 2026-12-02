@@ -29,6 +29,7 @@ pub trait InertiaPage: Render + Sized + 'static {
 }
 
 type Factory = Box<dyn Fn(&Page, Navigator, &mut Window, &mut App) -> MountedPage>;
+type Updater = Box<dyn Fn(&Page, &mut Window, &mut App)>;
 
 /// The view of the current page, type-erased.
 pub struct MountedPage {
@@ -36,7 +37,7 @@ pub struct MountedPage {
     pub component: String,
     /// The view.
     pub view: AnyView,
-    update: Box<dyn Fn(&Page, &mut Window, &mut App)>,
+    update: Updater,
 }
 
 impl MountedPage {
@@ -108,7 +109,13 @@ impl PageRegistry {
     }
 
     /// Build the view for a page.
-    pub fn mount(&self, page: &Page, inertia: Navigator, window: &mut Window, cx: &mut App) -> Result<MountedPage, RegistryError> {
+    pub fn mount(
+        &self,
+        page: &Page,
+        inertia: Navigator,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<MountedPage, RegistryError> {
         let factory = self
             .factories
             .get(&page.component)

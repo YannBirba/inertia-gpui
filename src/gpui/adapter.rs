@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, Styled, Task, WeakEntity,
-    Window, div,
+    App, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, Styled, Task,
+    WeakEntity, Window, div,
 };
 use serde_json::{Map, Value};
 
@@ -99,7 +99,9 @@ impl InertiaApp {
 
     /// The component currently mounted.
     pub fn component(&self) -> Option<&str> {
-        self.mounted.as_ref().map(|mounted| mounted.component.as_str())
+        self.mounted
+            .as_ref()
+            .map(|mounted| mounted.component.as_str())
     }
 
     /// The mounted page view.
@@ -117,7 +119,13 @@ impl InertiaApp {
 
     /// Visit a URL as the current navigation. A new navigation replaces
     /// (and cancels) the previous one.
-    pub fn visit(&mut self, url: &str, options: VisitOptions, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn visit(
+        &mut self,
+        url: &str,
+        options: VisitOptions,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let task = self.visit_with_result(url, options, window, cx);
         self.navigation = Some(task);
     }
@@ -140,17 +148,26 @@ impl InertiaApp {
 
         cx.spawn_in(window, async move |this, cx| {
             let result = visit.await;
-            let _ = this.update_in(cx, |this, window, cx| this.handle(&result, is_async, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.handle(&result, is_async, window, cx)
+            });
             result
         })
     }
 
     /// Reload the current page in the background (partial reloads, polling).
-    pub fn reload(&mut self, options: VisitOptions, window: &mut Window, cx: &mut Context<Self>) -> Task<Result<VisitOutcome, VisitError>> {
+    pub fn reload(
+        &mut self,
+        options: VisitOptions,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<VisitOutcome, VisitError>> {
         let reload = self.client.reload(options);
         cx.spawn_in(window, async move |this, cx| {
             let result = reload.await;
-            let _ = this.update_in(cx, |this, window, cx| this.handle(&result, true, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.handle(&result, true, window, cx)
+            });
             result
         })
     }
@@ -223,7 +240,9 @@ impl InertiaApp {
             let load = self.client.load_deferred(props);
             let task = cx.spawn_in(window, async move |this, cx| {
                 let result = load.await;
-                let _ = this.update_in(cx, |this, window, cx| this.handle(&result, true, window, cx));
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.handle(&result, true, window, cx)
+                });
             });
             self.background.push(task);
         }
@@ -236,7 +255,13 @@ impl InertiaApp {
         self.background.push(task);
     }
 
-    fn handle(&mut self, result: &Result<VisitOutcome, VisitError>, is_async: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn handle(
+        &mut self,
+        result: &Result<VisitOutcome, VisitError>,
+        is_async: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match result {
             Ok(VisitOutcome::Page(update)) => self.install((**update).clone(), window, cx),
             Ok(VisitOutcome::External(url)) => {
@@ -283,15 +308,23 @@ impl Navigator {
         &self.client
     }
 
-    /// The root view, if it still exists.
+    /// The root view, if it still exists. Don't read or update it from
+    /// [`super::InertiaPage::new`]: the app is mounting the page then.
     pub fn app(&self) -> Option<Entity<InertiaApp>> {
         self.app.upgrade()
+    }
+
+    /// A weak handle to the root view.
+    pub fn weak_app(&self) -> WeakEntity<InertiaApp> {
+        self.app.clone()
     }
 
     /// Navigate to a URL.
     pub fn visit(&self, url: &str, options: VisitOptions, window: &mut Window, cx: &mut App) {
         let url = url.to_owned();
-        let _ = self.app.update(cx, |app, cx| app.visit(&url, options, window, cx));
+        let _ = self
+            .app
+            .update(cx, |app, cx| app.visit(&url, options, window, cx));
     }
 
     /// Run a visit and get its outcome, typically a form submission:
@@ -305,14 +338,27 @@ impl Navigator {
     /// })
     /// .detach();
     /// ```
-    pub fn submit(&self, url: &str, options: VisitOptions, window: &mut Window, cx: &mut App) -> Task<Result<VisitOutcome, VisitError>> {
+    pub fn submit(
+        &self,
+        url: &str,
+        options: VisitOptions,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<VisitOutcome, VisitError>> {
         self.app
-            .update(cx, |app, cx| app.visit_with_result(url, options, window, cx))
+            .update(cx, |app, cx| {
+                app.visit_with_result(url, options, window, cx)
+            })
             .unwrap_or_else(|_| Task::ready(Err(VisitError::Cancelled)))
     }
 
     /// Reload the current page in the background.
-    pub fn reload(&self, options: VisitOptions, window: &mut Window, cx: &mut App) -> Task<Result<VisitOutcome, VisitError>> {
+    pub fn reload(
+        &self,
+        options: VisitOptions,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<VisitOutcome, VisitError>> {
         self.app
             .update(cx, |app, cx| app.reload(options, window, cx))
             .unwrap_or_else(|_| Task::ready(Err(VisitError::Cancelled)))

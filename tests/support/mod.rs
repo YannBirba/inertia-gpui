@@ -33,12 +33,18 @@ impl Mock {
 
     /// Queue a response.
     pub fn reply(&self, response: HttpResponse) -> &Self {
-        self.replies.lock().unwrap().push_back(Box::new(move |_| Reply::Now(response)));
+        self.replies
+            .lock()
+            .unwrap()
+            .push_back(Box::new(move |_| Reply::Now(response)));
         self
     }
 
     /// Queue a response computed from the request.
-    pub fn reply_with(&self, respond: impl FnOnce(&HttpRequest) -> HttpResponse + Send + 'static) -> &Self {
+    pub fn reply_with(
+        &self,
+        respond: impl FnOnce(&HttpRequest) -> HttpResponse + Send + 'static,
+    ) -> &Self {
         self.replies
             .lock()
             .unwrap()
@@ -49,7 +55,10 @@ impl Mock {
     /// Queue a response sent later; returns its sender.
     pub fn reply_later(&self) -> oneshot::Sender<HttpResponse> {
         let (sender, receiver) = oneshot::channel();
-        self.replies.lock().unwrap().push_back(Box::new(move |_| Reply::Later(receiver)));
+        self.replies
+            .lock()
+            .unwrap()
+            .push_back(Box::new(move |_| Reply::Later(receiver)));
         sender
     }
 
@@ -63,19 +72,23 @@ impl Mock {
 }
 
 impl Transport for Mock {
-    fn send(&self, request: HttpRequest, _progress: Option<ProgressFn>) -> BoxFuture<'static, Result<HttpResponse, TransportError>> {
+    fn send(
+        &self,
+        request: HttpRequest,
+        _progress: Option<ProgressFn>,
+    ) -> BoxFuture<'static, Result<HttpResponse, TransportError>> {
         self.requests.lock().unwrap().push(request.clone());
-        let responder = self
-            .replies
-            .lock()
-            .unwrap()
-            .pop_front()
-            .unwrap_or_else(|| panic!("unexpected request: {} {}", request.method, request.url));
+        let responder =
+            self.replies.lock().unwrap().pop_front().unwrap_or_else(|| {
+                panic!("unexpected request: {} {}", request.method, request.url)
+            });
 
         match responder(&request) {
             Reply::Now(response) => futures::future::ready(Ok(response)).boxed(),
             Reply::Later(receiver) => async move {
-                receiver.await.map_err(|_| TransportError::Other("dropped".into()))
+                receiver
+                    .await
+                    .map_err(|_| TransportError::Other("dropped".into()))
             }
             .boxed(),
         }

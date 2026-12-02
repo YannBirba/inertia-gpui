@@ -7,7 +7,9 @@ mod support;
 
 use gpui::{Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext, Window, div};
 use inertia_gpui::forms::Form;
-use inertia_gpui::gpui::{InertiaApp, InertiaEvent, InertiaPage, Navigator, PageRegistry, Status};
+use inertia_gpui::gpui::{
+    InertiaApp, InertiaEvent, InertiaPage, Navigator, PageRegistry, Poll, Status,
+};
 use inertia_gpui::transport::Method;
 use inertia_gpui::{Client, ClientConfig, Page, VisitOptions};
 use serde_json::{Value, json};
@@ -60,19 +62,46 @@ impl Render for Show {
     }
 }
 
+/// A page that starts polling while it's being mounted.
+struct Polled {
+    _poll: gpui::Task<()>,
+}
+
+impl InertiaPage for Polled {
+    fn new(_: &Page, inertia: Navigator, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let poll = Poll::every(std::time::Duration::from_secs(5))
+            .only(["stats"])
+            .keep_alive()
+            .start(&inertia, window, cx);
+        Self { _poll: poll }
+    }
+}
+
+impl Render for Polled {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
 fn users_page(users: Value) -> Value {
     json!({ "component": "Users/Index", "props": { "errors": {}, "users": users }, "url": "/users", "version": "1" })
 }
 
-fn setup<'a>(cx: &'a mut TestAppContext, mock: &Mock) -> (Entity<InertiaApp>, &'a mut VisualTestContext) {
+fn setup<'a>(
+    cx: &'a mut TestAppContext,
+    mock: &Mock,
+) -> (Entity<InertiaApp>, &'a mut VisualTestContext) {
     let mut config = ClientConfig::parse("http://app.test").unwrap();
     config.version = Some("1".into());
     let client = Client::new(config, mock.clone());
     let registry = PageRegistry::new()
         .register::<Users>("Users/Index")
-        .register::<Show>("Users/Show");
+        .register::<Show>("Users/Show")
+        .register::<Polled>("Polled");
 
-    cx.add_window_view(|_, _| InertiaApp::new(client, registry).with_title(|page| Some(page.component.clone())))
+    cx.add_window_view(|_, _| {
+        InertiaApp::new(client, registry).with_title(|page| Some(page.component.clone()))
+    })
 }
 
 fn visit(app: &Entity<InertiaApp>, cx: &mut VisualTestContext, url: &str, options: VisitOptions) {
@@ -81,7 +110,14 @@ fn visit(app: &Entity<InertiaApp>, cx: &mut VisualTestContext, url: &str, option
 }
 
 fn users_view(app: &Entity<InertiaApp>, cx: &mut VisualTestContext) -> Entity<Users> {
-    app.read_with(cx, |app, _| app.mounted().unwrap().view.clone().downcast::<Users>().unwrap())
+    app.read_with(cx, |app, _| {
+        app.mounted()
+            .unwrap()
+            .view
+            .clone()
+            .downcast::<Users>()
+            .unwrap()
+    })
 }
 
 #[gpui::test]
@@ -97,7 +133,9 @@ fn mounts_the_first_page(cx: &mut TestAppContext) {
         assert_eq!(app.status(), &Status::Idle);
     });
     let view = users_view(&app, cx);
-    view.read_with(cx, |view, _| assert_eq!(view.users, vec![json!({ "id": 1 })]));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.users, vec![json!({ "id": 1 })])
+    });
     assert_eq!(cx.window_title().as_deref(), Some("Users/Index"));
 }
 
@@ -112,11 +150,18 @@ fn partial_reloads_update_the_same_view_and_navigation_replaces_it(cx: &mut Test
     visit(&app, cx, "/users", VisitOptions::get());
     let first = users_view(&app, cx);
 
-    app.update_in(cx, |app, window, cx| app.reload(VisitOptions::get().only(["users"]), window, cx).detach());
+    app.update_in(cx, |app, window, cx| {
+        app.reload(VisitOptions::get().only(["users"]), window, cx)
+            .detach()
+    });
     cx.run_until_parked();
 
     let same = users_view(&app, cx);
-    assert_eq!(first.entity_id(), same.entity_id(), "a partial reload keeps the view");
+    assert_eq!(
+        first.entity_id(),
+        same.entity_id(),
+        "a partial reload keeps the view"
+    );
     same.read_with(cx, |view, _| {
         assert_eq!(view.updates, 1);
         assert_eq!(view.users.len(), 2);
@@ -138,29 +183,45 @@ fn deferred_props_load_after_the_first_render(cx: &mut TestAppContext) {
 
     visit(&app, cx, "/users", VisitOptions::get());
 
-    assert_eq!(mock.request(1).header("x-inertia-partial-data"), Some("stats"));
-    users_view(&app, cx).read_with(cx, |view, _| assert_eq!(view.stats, Some(json!({ "count": 3 }))));
+    assert_eq!(
+        mock.request(1).header("x-inertia-partial-data"),
+        Some("stats")
+    );
+    users_view(&app, cx).read_with(cx, |view, _| {
+        assert_eq!(view.stats, Some(json!({ "count": 3 })))
+    });
 }
 
 #[gpui::test]
 fn unknown_components_fail_explicitly(cx: &mut TestAppContext) {
     let mock = Mock::new();
-    mock.reply(page(json!({ "component": "../../etc/passwd", "props": {}, "url": "/x", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "../../etc/passwd", "props": {}, "url": "/x", "version": "1" }),
+    ));
     let (app, cx) = setup(cx, &mock);
     let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let sink = events.clone();
     cx.update(|_, cx| {
-        cx.subscribe(&app, move |_, event: &InertiaEvent, _| sink.borrow_mut().push(format!("{event:?}")))
-            .detach()
+        cx.subscribe(&app, move |_, event: &InertiaEvent, _| {
+            sink.borrow_mut().push(format!("{event:?}"))
+        })
+        .detach()
     });
 
     visit(&app, cx, "/x", VisitOptions::get());
 
     app.read_with(cx, |app, _| {
         assert!(app.mounted().is_none());
-        assert!(matches!(app.status(), Status::Failed(message) if message.contains("../../etc/passwd")));
+        assert!(
+            matches!(app.status(), Status::Failed(message) if message.contains("../../etc/passwd"))
+        );
     });
-    assert!(events.borrow().iter().any(|event| event.contains("UnknownComponent")));
+    assert!(
+        events
+            .borrow()
+            .iter()
+            .any(|event| event.contains("UnknownComponent"))
+    );
 }
 
 #[gpui::test]
@@ -203,7 +264,9 @@ fn form_submissions_report_validation_errors_to_the_page(cx: &mut TestAppContext
 fn back_restores_the_previous_view_without_a_request(cx: &mut TestAppContext) {
     let mock = Mock::new();
     mock.reply(page(users_page(json!([]))));
-    mock.reply(page(json!({ "component": "Users/Show", "props": {}, "url": "/users/1", "version": "1" })));
+    mock.reply(page(
+        json!({ "component": "Users/Show", "props": {}, "url": "/users/1", "version": "1" }),
+    ));
     let (app, cx) = setup(cx, &mock);
     visit(&app, cx, "/users", VisitOptions::get());
     let navigator = users_view(&app, cx).read_with(cx, |view, _| view.inertia.clone());
@@ -212,7 +275,9 @@ fn back_restores_the_previous_view_without_a_request(cx: &mut TestAppContext) {
     cx.update(|window, cx| navigator.back(window, cx));
     cx.run_until_parked();
 
-    app.read_with(cx, |app, _| assert_eq!(app.component(), Some("Users/Index")));
+    app.read_with(cx, |app, _| {
+        assert_eq!(app.component(), Some("Users/Index"))
+    });
     assert_eq!(mock.request_count(), 2);
 }
 
@@ -222,7 +287,10 @@ fn responses_arriving_after_the_app_is_released_are_ignored(cx: &mut TestAppCont
     let slow = mock.reply_later();
     let (app, cx) = setup(cx, &mock);
 
-    app.update_in(cx, |app, window, cx| app.visit_with_result("/users", VisitOptions::get(), window, cx).detach());
+    app.update_in(cx, |app, window, cx| {
+        app.visit_with_result("/users", VisitOptions::get(), window, cx)
+            .detach()
+    });
     cx.run_until_parked();
     let weak = app.downgrade();
     cx.update(|window, _| window.remove_window());
@@ -238,7 +306,10 @@ fn responses_arriving_after_the_app_is_released_are_ignored(cx: &mut TestAppCont
 #[gpui::test]
 fn external_locations_are_published_not_opened(cx: &mut TestAppContext) {
     let mock = Mock::new();
-    mock.reply(conflict("x-inertia-location", "https://pay.example.test/checkout"));
+    mock.reply(conflict(
+        "x-inertia-location",
+        "https://pay.example.test/checkout",
+    ));
     let (app, cx) = setup(cx, &mock);
     let opened = std::rc::Rc::new(std::cell::RefCell::new(None));
     let sink = opened.clone();
@@ -253,6 +324,41 @@ fn external_locations_are_published_not_opened(cx: &mut TestAppContext) {
 
     visit(&app, cx, "/checkout", VisitOptions::post(json!({})));
 
-    assert_eq!(opened.borrow().as_deref(), Some("https://pay.example.test/checkout"));
+    assert_eq!(
+        opened.borrow().as_deref(),
+        Some("https://pay.example.test/checkout")
+    );
     app.read_with(cx, |app, _| assert_eq!(app.status(), &Status::Idle));
+}
+
+#[gpui::test]
+fn polling_reloads_until_the_page_changes(cx: &mut TestAppContext) {
+    let mock = Mock::new();
+    mock.reply(page(
+        json!({ "component": "Polled", "props": { "stats": 1 }, "url": "/polled", "version": "1" }),
+    ));
+    mock.reply(page(
+        json!({ "component": "Polled", "props": { "stats": 2 }, "url": "/polled", "version": "1" }),
+    ));
+    mock.reply(page(
+        json!({ "component": "Users/Show", "props": {}, "url": "/users/1", "version": "1" }),
+    ));
+    let (app, cx) = setup(cx, &mock);
+
+    visit(&app, cx, "/polled", VisitOptions::get());
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(5));
+    cx.run_until_parked();
+
+    assert_eq!(mock.request_count(), 2);
+    assert_eq!(
+        mock.request(1).header("x-inertia-partial-data"),
+        Some("stats")
+    );
+
+    visit(&app, cx, "/users/1", VisitOptions::get());
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(30));
+    cx.run_until_parked();
+    assert_eq!(mock.request_count(), 3, "polling stops with the page");
 }

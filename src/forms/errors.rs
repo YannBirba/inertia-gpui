@@ -26,7 +26,10 @@ impl Errors {
             for (field, messages) in fields {
                 let messages: Vec<String> = match messages {
                     Value::String(message) => vec![message.clone()],
-                    Value::Array(items) => items.iter().filter_map(|m| m.as_str().map(str::to_owned)).collect(),
+                    Value::Array(items) => items
+                        .iter()
+                        .filter_map(|m| m.as_str().map(str::to_owned))
+                        .collect(),
                     _ => continue,
                 };
                 if !messages.is_empty() {
@@ -74,7 +77,9 @@ impl Errors {
 
     /// Fields and their messages.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &[String])> {
-        self.fields.iter().map(|(field, messages)| (field.as_str(), messages.as_slice()))
+        self.fields
+            .iter()
+            .map(|(field, messages)| (field.as_str(), messages.as_slice()))
     }
 }
 

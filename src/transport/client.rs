@@ -75,7 +75,11 @@ impl ReqwestTransport {
 }
 
 impl Transport for ReqwestTransport {
-    fn send(&self, request: HttpRequest, progress: Option<ProgressFn>) -> BoxFuture<'static, Result<HttpResponse, TransportError>> {
+    fn send(
+        &self,
+        request: HttpRequest,
+        progress: Option<ProgressFn>,
+    ) -> BoxFuture<'static, Result<HttpResponse, TransportError>> {
         let client = self.client.clone();
         let (sender, receiver) = oneshot::channel();
 
@@ -103,7 +107,11 @@ impl Drop for AbortOnDrop {
     }
 }
 
-async fn execute(client: reqwest::Client, request: HttpRequest, progress: Option<ProgressFn>) -> Result<HttpResponse, TransportError> {
+async fn execute(
+    client: reqwest::Client,
+    request: HttpRequest,
+    progress: Option<ProgressFn>,
+) -> Result<HttpResponse, TransportError> {
     let method = reqwest::Method::from_bytes(request.method.as_str().as_bytes())
         .map_err(|error| TransportError::Other(error.to_string()))?;
     let mut builder = client.request(method, request.url);
@@ -121,7 +129,8 @@ async fn execute(client: reqwest::Client, request: HttpRequest, progress: Option
         builder = match progress {
             Some(progress) => {
                 progress(Progress { sent: 0, total });
-                let chunks: Vec<Vec<u8>> = body.bytes.chunks(CHUNK_SIZE).map(<[u8]>::to_vec).collect();
+                let chunks: Vec<Vec<u8>> =
+                    body.bytes.chunks(CHUNK_SIZE).map(<[u8]>::to_vec).collect();
                 let mut sent = 0u64;
                 let stream = futures::stream::iter(chunks.into_iter().map(move |chunk| {
                     sent += chunk.len() as u64;
@@ -139,11 +148,17 @@ async fn execute(client: reqwest::Client, request: HttpRequest, progress: Option
     let headers = response
         .headers()
         .iter()
-        .filter_map(|(name, value)| Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned())))
+        .filter_map(|(name, value)| {
+            Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned()))
+        })
         .collect();
     let body = response.bytes().await.map_err(map_error)?.to_vec();
 
-    Ok(HttpResponse { status, headers, body })
+    Ok(HttpResponse {
+        status,
+        headers,
+        body,
+    })
 }
 
 fn map_error(error: reqwest::Error) -> TransportError {

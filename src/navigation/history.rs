@@ -167,7 +167,11 @@ mod tests {
     fn replace_keeps_remembered_state() {
         let mut history = History::new();
         history.push(page("/a"));
-        history.current_mut().unwrap().remembered.insert("scroll".into(), 10.into());
+        history
+            .current_mut()
+            .unwrap()
+            .remembered
+            .insert("scroll".into(), 10.into());
         history.replace(page("/a?x=1"));
 
         let current = history.current().unwrap();

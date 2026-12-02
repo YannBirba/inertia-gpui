@@ -7,6 +7,8 @@ pub mod metadata;
 pub mod page;
 pub mod response;
 
-pub use metadata::{ChannelType, LiveChannel, LiveListener, LiveState, Metadata, OnceState, ScrollState};
+pub use metadata::{
+    ChannelType, LiveChannel, LiveListener, LiveState, Metadata, OnceState, ScrollState,
+};
 pub use page::{Page, big_integer};
 pub use response::{Classified, classify};

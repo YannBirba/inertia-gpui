@@ -42,6 +42,12 @@ mod tests {
         }))
         .unwrap();
 
-        assert_eq!(pending_groups(&page), [("slow".to_owned(), vec!["chart".to_owned(), "report".to_owned()])]);
+        assert_eq!(
+            pending_groups(&page),
+            [(
+                "slow".to_owned(),
+                vec!["chart".to_owned(), "report".to_owned()]
+            )]
+        );
     }
 }

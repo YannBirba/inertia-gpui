@@ -63,7 +63,9 @@ pub fn classify(response: HttpResponse) -> Classified {
             };
         }
         if let Some(url) = response.header(headers::REDIRECT) {
-            return Classified::FragmentRedirect { url: url.to_owned() };
+            return Classified::FragmentRedirect {
+                url: url.to_owned(),
+            };
         }
     }
 

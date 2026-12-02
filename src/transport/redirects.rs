@@ -76,10 +76,9 @@ impl RedirectPolicy {
 
         let (method, keeps_body) = next_method(status, method);
 
-        if chain
-            .iter()
-            .any(|(seen_method, seen)| *seen_method == method && without_fragment(seen) == without_fragment(&url))
-        {
+        if chain.iter().any(|(seen_method, seen)| {
+            *seen_method == method && without_fragment(seen) == without_fragment(&url)
+        }) {
             return Err(RedirectError::Loop(url));
         }
 
@@ -153,17 +152,32 @@ mod tests {
     fn loops_are_detected() {
         let policy = RedirectPolicy::default();
         let base = url("http://app.test/");
-        let chain = [(Method::Get, url("http://app.test/a")), (Method::Get, url("http://app.test/b"))];
+        let chain = [
+            (Method::Get, url("http://app.test/a")),
+            (Method::Get, url("http://app.test/b")),
+        ];
 
-        assert!(matches!(policy.next(&base, &chain, 302, "/a"), Err(RedirectError::Loop(_))));
+        assert!(matches!(
+            policy.next(&base, &chain, 302, "/a"),
+            Err(RedirectError::Loop(_))
+        ));
     }
 
     #[test]
     fn chains_are_bounded() {
-        let policy = RedirectPolicy { max_redirects: 1, ..Default::default() };
+        let policy = RedirectPolicy {
+            max_redirects: 1,
+            ..Default::default()
+        };
         let base = url("http://app.test/");
-        let chain = [(Method::Get, url("http://app.test/a")), (Method::Get, url("http://app.test/b"))];
+        let chain = [
+            (Method::Get, url("http://app.test/a")),
+            (Method::Get, url("http://app.test/b")),
+        ];
 
-        assert!(matches!(policy.next(&base, &chain, 302, "/c"), Err(RedirectError::TooMany(1))));
+        assert!(matches!(
+            policy.next(&base, &chain, 302, "/c"),
+            Err(RedirectError::TooMany(1))
+        ));
     }
 }

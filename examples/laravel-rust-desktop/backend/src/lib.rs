@@ -76,8 +76,16 @@ pub fn app() -> Router {
     let state = AppState::default();
     {
         let mut users = state.users.lock().unwrap();
-        users.push(User { id: 1, name: "Ada Lovelace".into(), email: "ada@example.test".into() });
-        users.push(User { id: 2, name: "Alan Turing".into(), email: "alan@example.test".into() });
+        users.push(User {
+            id: 1,
+            name: "Ada Lovelace".into(),
+            email: "ada@example.test".into(),
+        });
+        users.push(User {
+            id: 2,
+            name: "Alan Turing".into(),
+            email: "alan@example.test".into(),
+        });
         state.next_id.store(3, Ordering::SeqCst);
     }
 
@@ -85,7 +93,10 @@ pub fn app() -> Router {
         .route("/", get(home))
         .route("/users", get(users_index).post(users_store))
         .route("/users/create", get(users_create))
-        .route("/users/{id}", get(users_show).patch(users_update).delete(users_destroy))
+        .route(
+            "/users/{id}",
+            get(users_show).patch(users_update).delete(users_destroy),
+        )
         .route("/dashboard", get(dashboard))
         .route("/profile", get(profile))
         .route("/live", get(live))
@@ -132,14 +143,18 @@ async fn csrf(session: Session, request: Request, next: Next) -> Response {
     };
 
     if request.method() != Method::GET && request.method() != Method::HEAD {
-        let sent = request.headers().get("x-xsrf-token").and_then(|value| value.to_str().ok());
+        let sent = request
+            .headers()
+            .get("x-xsrf-token")
+            .and_then(|value| value.to_str().ok());
         if sent != Some(token.as_str()) {
             return (StatusCode::from_u16(419).unwrap(), "CSRF token mismatch.").into_response();
         }
     }
 
     let mut response = next.run(request).await;
-    if let Ok(cookie) = HeaderValue::from_str(&format!("XSRF-TOKEN={token}; Path=/; SameSite=Lax")) {
+    if let Ok(cookie) = HeaderValue::from_str(&format!("XSRF-TOKEN={token}; Path=/; SameSite=Lax"))
+    {
         response.headers_mut().append(header::SET_COOKIE, cookie);
     }
     response
@@ -169,23 +184,47 @@ fn validate(input: &UserInput) -> ValidationErrors {
     errors
 }
 
-async fn users_store(inertia: Inertia, State(state): State<AppState>, Json(input): Json<UserInput>) -> Response {
+async fn users_store(
+    inertia: Inertia,
+    State(state): State<AppState>,
+    Json(input): Json<UserInput>,
+) -> Response {
     let errors = validate(&input);
     if !errors.is_empty() {
         return inertia.back_with_errors(errors).into_response();
     }
 
     let id = state.next_id.fetch_add(1, Ordering::SeqCst);
-    state.users.lock().unwrap().push(User { id, name: input.name, email: input.email });
+    state.users.lock().unwrap().push(User {
+        id,
+        name: input.name,
+        email: input.email,
+    });
     inertia.flash("message", "User created.");
     inertia::redirect(&format!("/users/{id}")).into_response()
 }
 
-async fn users_show(inertia: Inertia, State(state): State<AppState>, Path(id): Path<u64>) -> Response {
-    let user = state.users.lock().unwrap().iter().find(|user| user.id == id).cloned();
+async fn users_show(
+    inertia: Inertia,
+    State(state): State<AppState>,
+    Path(id): Path<u64>,
+) -> Response {
+    let user = state
+        .users
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|user| user.id == id)
+        .cloned();
     match user {
-        Some(user) => inertia.render("Users/Show", props! { "user" => user }).into_response(),
-        None => (StatusCode::NOT_FOUND, inertia.render("Errors/NotFound", props! { "status" => 404 })).into_response(),
+        Some(user) => inertia
+            .render("Users/Show", props! { "user" => user })
+            .into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            inertia.render("Errors/NotFound", props! { "status" => 404 }),
+        )
+            .into_response(),
     }
 }
 
@@ -210,7 +249,11 @@ async fn users_update(
     inertia::redirect(&format!("/users/{id}")).into_response()
 }
 
-async fn users_destroy(inertia: Inertia, State(state): State<AppState>, Path(id): Path<u64>) -> Response {
+async fn users_destroy(
+    inertia: Inertia,
+    State(state): State<AppState>,
+    Path(id): Path<u64>,
+) -> Response {
     state.users.lock().unwrap().retain(|user| user.id != id);
     inertia.flash("message", "User deleted.");
     inertia::redirect("/users").into_response()
@@ -250,7 +293,10 @@ async fn login_form(inertia: Inertia) -> inertia::Response {
 async fn login(inertia: Inertia, session: Session, Json(input): Json<LoginInput>) -> Response {
     if !input.email.contains('@') {
         return inertia
-            .back_with_errors(ValidationErrors::new().with("email", "These credentials do not match our records."))
+            .back_with_errors(
+                ValidationErrors::new()
+                    .with("email", "These credentials do not match our records."),
+            )
             .into_response();
     }
     let _ = session.cycle_id().await;
@@ -274,7 +320,11 @@ async fn upload(inertia: Inertia, mut multipart: Multipart) -> Response {
     while let Ok(Some(field)) = multipart.next_field().await {
         let name = field.name().unwrap_or_default().to_owned();
         let file_name = field.file_name().map(str::to_owned);
-        let size = field.bytes().await.map(|bytes| bytes.len()).unwrap_or_default();
+        let size = field
+            .bytes()
+            .await
+            .map(|bytes| bytes.len())
+            .unwrap_or_default();
         received.push(json!({ "field": name, "file": file_name, "size": size }));
     }
     inertia.flash("uploaded", received);

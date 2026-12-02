@@ -1,0 +1,148 @@
+//! End to end: the demo pages, under GPUI's test harness, talking over
+//! real HTTP to the real demo backend.
+//!
+//! Run with `cargo test -p inertia-gpui-demo-desktop --ignore-rust-version`.
+
+use std::time::Duration;
+
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use inertia_gpui::Client;
+use inertia_gpui::VisitOptions;
+use inertia_gpui::gpui::{InertiaApp, Status};
+use inertia_gpui_demo_desktop::Shell;
+use inertia_gpui_demo_desktop::pages::{Dashboard, UsersCreate, UsersShow};
+
+fn backend() -> String {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(async move {
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                sender.send(listener.local_addr().unwrap()).unwrap();
+                inertia_gpui_demo_backend::serve(listener).await.unwrap();
+            });
+    });
+    format!("http://{}", receiver.recv().unwrap())
+}
+
+/// Let GPUI run until `done`, giving the network time to answer.
+fn wait_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
+    for _ in 0..500 {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("timed out");
+}
+
+fn component(app: &Entity<InertiaApp>, cx: &mut VisualTestContext) -> Option<String> {
+    app.read_with(cx, |app, _| app.component().map(str::to_owned))
+}
+
+fn is(app: &Entity<InertiaApp>, name: &'static str) -> impl FnMut(&mut VisualTestContext) -> bool {
+    let app = app.clone();
+    move |cx| {
+        app.read_with(cx, |app, _| {
+            app.status() == &Status::Idle && app.component() == Some(name)
+        })
+    }
+}
+
+#[gpui::test]
+fn the_demo_app_runs_against_the_real_backend(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let client = Client::connect(&backend()).unwrap();
+    let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(client, window, cx));
+    let app = shell.read_with(cx, |shell, _| shell.app.clone());
+
+    // The first page.
+    wait_until(cx, is(&app, "Home"));
+    assert_eq!(cx.window_title().as_deref(), Some("Inertia GPUI — Home"));
+
+    // Deferred props arrive after the first render.
+    app.update_in(cx, |app, window, cx| {
+        app.visit("/dashboard", VisitOptions::get(), window, cx)
+    });
+    wait_until(cx, |cx| {
+        cx.update(|_, cx| {
+            let app = app.read(cx);
+            app.component() == Some("Dashboard")
+                && app
+                    .mounted()
+                    .unwrap()
+                    .view
+                    .clone()
+                    .downcast::<Dashboard>()
+                    .unwrap()
+                    .read(cx)
+                    .page
+                    .get("stats")
+                    .is_some()
+        })
+    });
+
+    // A form with validation errors, then a valid submission.
+    app.update_in(cx, |app, window, cx| {
+        app.visit("/users/create", VisitOptions::get(), window, cx)
+    });
+    wait_until(cx, is(&app, "Users/Create"));
+    let form = app.read_with(cx, |app, _| {
+        app.mounted()
+            .unwrap()
+            .view
+            .clone()
+            .downcast::<UsersCreate>()
+            .unwrap()
+    });
+
+    form.update_in(cx, |page, window, cx| page.save(window, cx));
+    wait_until(cx, |cx| {
+        form.read_with(cx, |page, _| !page.form.processing())
+    });
+    form.read_with(cx, |page, _| {
+        assert_eq!(page.form.error("name"), Some("The name field is required."));
+        assert!(page.form.error("email").is_some());
+    });
+    assert_eq!(
+        component(&app, cx).as_deref(),
+        Some("Users/Create"),
+        "the form view is kept on errors"
+    );
+
+    form.update_in(cx, |page, window, cx| {
+        page.name
+            .update(cx, |field, cx| field.set_value("Grace Hopper", cx));
+        page.email
+            .update(cx, |field, cx| field.set_value("grace@example.test", cx));
+        page.save(window, cx);
+    });
+    wait_until(cx, is(&app, "Users/Show"));
+    let show = app.read_with(cx, |app, _| {
+        app.mounted()
+            .unwrap()
+            .view
+            .clone()
+            .downcast::<UsersShow>()
+            .unwrap()
+    });
+    show.read_with(cx, |page, _| {
+        assert_eq!(page.user.as_ref().unwrap().name, "Grace Hopper")
+    });
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(
+            shell
+                .notice
+                .as_ref()
+                .map(|(message, _)| message.to_string())
+                .as_deref(),
+            Some("User created.")
+        )
+    });
+
+    // Back restores the form page from the history.
+    app.update_in(cx, |app, window, cx| app.back(window, cx));
+    wait_until(cx, is(&app, "Users/Create"));
+}

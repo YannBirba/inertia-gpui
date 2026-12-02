@@ -100,9 +100,10 @@ fn merge_partial(current: &Page, incoming: &mut Page, ctx: &MergeContext<'_>) {
             let Some(Value::Object(source)) = incoming.props.shift_remove(key) else {
                 unreachable!()
             };
-            incoming
-                .props
-                .insert(key.to_owned(), Value::Object(deep_merge_objects(existing.clone(), source)));
+            incoming.props.insert(
+                key.to_owned(),
+                Value::Object(deep_merge_objects(existing.clone(), source)),
+            );
         }
     }
 
@@ -167,7 +168,13 @@ fn merge_prop(current: &Page, incoming: &mut Page, prop: &str, match_on: &[Strin
                 Some(Value::Array(existing)) => existing.clone(),
                 _ => Vec::new(),
             };
-            Value::Array(merge_or_match_items(existing, items.clone(), prop, match_on, append))
+            Value::Array(merge_or_match_items(
+                existing,
+                items.clone(),
+                prop,
+                match_on,
+                append,
+            ))
         }
         Some(Value::Object(object)) => {
             let mut merged = match existing {
@@ -184,14 +191,21 @@ fn merge_prop(current: &Page, incoming: &mut Page, prop: &str, match_on: &[Strin
     path::set(&mut incoming.props, prop, merged);
 }
 
-fn deep_merge(target: Option<Value>, source: Value, match_prop: &str, match_on: &[String]) -> Value {
+fn deep_merge(
+    target: Option<Value>,
+    source: Value,
+    match_prop: &str,
+    match_on: &[String],
+) -> Value {
     match source {
         Value::Array(items) => {
             let existing = match target {
                 Some(Value::Array(existing)) => existing,
                 _ => Vec::new(),
             };
-            Value::Array(merge_or_match_items(existing, items, match_prop, match_on, true))
+            Value::Array(merge_or_match_items(
+                existing, items, match_prop, match_on, true,
+            ))
         }
         Value::Object(source) => {
             let mut target = match target {
@@ -209,7 +223,10 @@ fn deep_merge(target: Option<Value>, source: Value, match_prop: &str, match_on: 
     }
 }
 
-fn deep_merge_objects(mut target: Map<String, Value>, source: Map<String, Value>) -> Map<String, Value> {
+fn deep_merge_objects(
+    mut target: Map<String, Value>,
+    source: Map<String, Value>,
+) -> Map<String, Value> {
     for (key, value) in source {
         let merged = match (target.shift_remove(&key), value) {
             (Some(Value::Object(existing)), Value::Object(incoming)) => {
@@ -233,7 +250,10 @@ pub fn merge_or_match_items(
 ) -> Vec<Value> {
     let key = match_on
         .iter()
-        .find(|key| key.rsplit_once('.').is_some_and(|(parent, _)| parent == match_prop))
+        .find(|key| {
+            key.rsplit_once('.')
+                .is_some_and(|(parent, _)| parent == match_prop)
+        })
         .and_then(|key| key.rsplit_once('.'))
         .map(|(_, unique)| unique);
 
@@ -245,7 +265,11 @@ pub fn merge_or_match_items(
         };
     };
 
-    let id = |item: &Value| item.as_object().and_then(|object| object.get(unique)).cloned();
+    let id = |item: &Value| {
+        item.as_object()
+            .and_then(|object| object.get(unique))
+            .cloned()
+    };
     let new_ids: Vec<Value> = new_items.iter().filter_map(id).collect();
 
     if append {
@@ -354,7 +378,14 @@ mod tests {
         }));
         let requested = only(&["statistics"]);
 
-        merge_response(&current, &mut incoming, &MergeContext { only: &requested, ..Default::default() });
+        merge_response(
+            &current,
+            &mut incoming,
+            &MergeContext {
+                only: &requested,
+                ..Default::default()
+            },
+        );
 
         assert_eq!(
             Value::Object(incoming.props),
@@ -364,8 +395,10 @@ mod tests {
 
     #[test]
     fn a_full_visit_replaces_the_props() {
-        let current = page(json!({ "component": "A", "url": "/", "version": "1", "props": { "x": 1 } }));
-        let mut incoming = page(json!({ "component": "A", "url": "/", "version": "1", "props": { "y": 2 } }));
+        let current =
+            page(json!({ "component": "A", "url": "/", "version": "1", "props": { "x": 1 } }));
+        let mut incoming =
+            page(json!({ "component": "A", "url": "/", "version": "1", "props": { "y": 2 } }));
 
         merge_response(&current, &mut incoming, &MergeContext::default());
 
@@ -374,11 +407,20 @@ mod tests {
 
     #[test]
     fn partial_reloads_of_another_component_are_not_merged() {
-        let current = page(json!({ "component": "A", "url": "/", "version": "1", "props": { "x": 1 } }));
-        let mut incoming = page(json!({ "component": "B", "url": "/", "version": "1", "props": { "y": 2 } }));
+        let current =
+            page(json!({ "component": "A", "url": "/", "version": "1", "props": { "x": 1 } }));
+        let mut incoming =
+            page(json!({ "component": "B", "url": "/", "version": "1", "props": { "y": 2 } }));
         let requested = only(&["y"]);
 
-        merge_response(&current, &mut incoming, &MergeContext { only: &requested, ..Default::default() });
+        merge_response(
+            &current,
+            &mut incoming,
+            &MergeContext {
+                only: &requested,
+                ..Default::default()
+            },
+        );
 
         assert_eq!(Value::Object(incoming.props), json!({ "y": 2 }));
     }
@@ -396,7 +438,14 @@ mod tests {
         }));
         let requested = only(&["posts", "notifications", "meta"]);
 
-        merge_response(&current, &mut incoming, &MergeContext { only: &requested, ..Default::default() });
+        merge_response(
+            &current,
+            &mut incoming,
+            &MergeContext {
+                only: &requested,
+                ..Default::default()
+            },
+        );
 
         assert_eq!(incoming.props["posts"], json!([1, 2, 3]));
         assert_eq!(incoming.props["notifications"], json!(["a", "b"]));
@@ -416,7 +465,14 @@ mod tests {
         }));
         let requested = only(&["users"]);
 
-        merge_response(&current, &mut incoming, &MergeContext { only: &requested, ..Default::default() });
+        merge_response(
+            &current,
+            &mut incoming,
+            &MergeContext {
+                only: &requested,
+                ..Default::default()
+            },
+        );
 
         assert_eq!(
             incoming.props["users"]["data"],
@@ -434,7 +490,14 @@ mod tests {
             false,
         );
 
-        assert_eq!(merged, vec![json!({ "id": 2, "new": true }), json!({ "id": 0 }), json!({ "id": 1 })]);
+        assert_eq!(
+            merged,
+            vec![
+                json!({ "id": 2, "new": true }),
+                json!({ "id": 0 }),
+                json!({ "id": 1 })
+            ]
+        );
     }
 
     #[test]
@@ -450,7 +513,14 @@ mod tests {
         }));
         let requested = only(&["chat"]);
 
-        merge_response(&current, &mut incoming, &MergeContext { only: &requested, ..Default::default() });
+        merge_response(
+            &current,
+            &mut incoming,
+            &MergeContext {
+                only: &requested,
+                ..Default::default()
+            },
+        );
 
         assert_eq!(
             incoming.props["chat"],
@@ -470,7 +540,14 @@ mod tests {
         }));
         let requested = only(&["user.name"]);
 
-        merge_response(&current, &mut incoming, &MergeContext { only: &requested, ..Default::default() });
+        merge_response(
+            &current,
+            &mut incoming,
+            &MergeContext {
+                only: &requested,
+                ..Default::default()
+            },
+        );
 
         assert_eq!(incoming.props["user"], json!({ "name": "b", "email": "e" }));
     }
@@ -488,7 +565,12 @@ mod tests {
         merge_response(
             &current,
             &mut incoming,
-            &MergeContext { only: &requested, preserve_errors: true, deferred_request: true, ..Default::default() },
+            &MergeContext {
+                only: &requested,
+                preserve_errors: true,
+                deferred_request: true,
+                ..Default::default()
+            },
         );
 
         assert_eq!(incoming.props["errors"], json!({ "name": "Required" }));
@@ -496,14 +578,21 @@ mod tests {
 
     #[test]
     fn deferred_loads_keep_the_initial_flash() {
-        let current = page(json!({ "component": "F", "url": "/", "version": "1", "props": {}, "flash": { "ok": 1 } }));
-        let mut incoming = page(json!({ "component": "F", "url": "/", "version": "1", "props": { "a": 1 } }));
+        let current = page(
+            json!({ "component": "F", "url": "/", "version": "1", "props": {}, "flash": { "ok": 1 } }),
+        );
+        let mut incoming =
+            page(json!({ "component": "F", "url": "/", "version": "1", "props": { "a": 1 } }));
         let requested = only(&["a"]);
 
         merge_response(
             &current,
             &mut incoming,
-            &MergeContext { only: &requested, deferred_request: true, ..Default::default() },
+            &MergeContext {
+                only: &requested,
+                deferred_request: true,
+                ..Default::default()
+            },
         );
 
         assert_eq!(incoming.flash["ok"], json!(1));
@@ -543,13 +632,22 @@ mod tests {
 
     #[test]
     fn rescued_props_drop_entries_the_reload_requested() {
-        let mut current = page(json!({ "component": "A", "url": "/", "version": "1", "props": {} }));
+        let mut current =
+            page(json!({ "component": "A", "url": "/", "version": "1", "props": {} }));
         current.metadata.rescued_props = only(&["a", "b"]);
-        let mut incoming = page(json!({ "component": "A", "url": "/", "version": "1", "props": {} }));
+        let mut incoming =
+            page(json!({ "component": "A", "url": "/", "version": "1", "props": {} }));
         incoming.metadata.rescued_props = only(&["c"]);
         let requested = only(&["a"]);
 
-        merge_response(&current, &mut incoming, &MergeContext { only: &requested, ..Default::default() });
+        merge_response(
+            &current,
+            &mut incoming,
+            &MergeContext {
+                only: &requested,
+                ..Default::default()
+            },
+        );
 
         assert_eq!(incoming.metadata.rescued_props, ["b", "c"]);
     }

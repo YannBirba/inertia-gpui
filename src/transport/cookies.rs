@@ -63,7 +63,9 @@ impl CookieJar {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, CookieStore> {
-        self.store.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -76,20 +78,41 @@ mod tests {
         let jar = CookieJar::new();
         let url = Url::parse("http://app.test/login").unwrap();
 
-        jar.store(&url, ["session=abc; Path=/; HttpOnly", "XSRF-TOKEN=a%3Db; Path=/"].into_iter());
+        jar.store(
+            &url,
+            ["session=abc; Path=/; HttpOnly", "XSRF-TOKEN=a%3Db; Path=/"].into_iter(),
+        );
 
-        assert_eq!(jar.header_for(&Url::parse("http://app.test/users").unwrap()).unwrap(), "session=abc; XSRF-TOKEN=a%3Db");
+        // Cookie order isn't significant.
+        let header = jar
+            .header_for(&Url::parse("http://app.test/users").unwrap())
+            .unwrap();
+        let mut cookies: Vec<&str> = header.split("; ").collect();
+        cookies.sort_unstable();
+        assert_eq!(cookies, ["XSRF-TOKEN=a%3Db", "session=abc"]);
         assert_eq!(jar.get(&url, "XSRF-TOKEN").unwrap(), "a=b");
-        assert_eq!(jar.header_for(&Url::parse("http://other.test/").unwrap()), None);
+        assert_eq!(
+            jar.header_for(&Url::parse("http://other.test/").unwrap()),
+            None
+        );
     }
 
     #[test]
     fn secure_cookies_stay_off_plain_http() {
         let jar = CookieJar::new();
-        jar.store(&Url::parse("https://app.test/").unwrap(), ["session=abc; Secure"].into_iter());
+        jar.store(
+            &Url::parse("https://app.test/").unwrap(),
+            ["session=abc; Secure"].into_iter(),
+        );
 
-        assert!(jar.header_for(&Url::parse("http://app.test/").unwrap()).is_none());
-        assert!(jar.header_for(&Url::parse("https://app.test/").unwrap()).is_some());
+        assert!(
+            jar.header_for(&Url::parse("http://app.test/").unwrap())
+                .is_none()
+        );
+        assert!(
+            jar.header_for(&Url::parse("https://app.test/").unwrap())
+                .is_some()
+        );
     }
 
     #[test]

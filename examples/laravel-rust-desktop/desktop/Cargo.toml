@@ -10,3 +10,8 @@ gpui = "0.2.2"
 inertia-gpui = { path = "../../..", features = ["gpui"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[dev-dependencies]
+gpui = { version = "0.2.2", features = ["test-support"] }
+inertia-gpui-demo-backend = { path = "../backend" }
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }

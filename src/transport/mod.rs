@@ -173,11 +173,19 @@ pub enum TransportError {
 /// does both. Dropping the returned future should cancel the request.
 pub trait Transport: Send + Sync + 'static {
     /// Send a request.
-    fn send(&self, request: HttpRequest, progress: Option<ProgressFn>) -> BoxFuture<'static, Result<HttpResponse, TransportError>>;
+    fn send(
+        &self,
+        request: HttpRequest,
+        progress: Option<ProgressFn>,
+    ) -> BoxFuture<'static, Result<HttpResponse, TransportError>>;
 }
 
 impl<T: Transport + ?Sized> Transport for Arc<T> {
-    fn send(&self, request: HttpRequest, progress: Option<ProgressFn>) -> BoxFuture<'static, Result<HttpResponse, TransportError>> {
+    fn send(
+        &self,
+        request: HttpRequest,
+        progress: Option<ProgressFn>,
+    ) -> BoxFuture<'static, Result<HttpResponse, TransportError>> {
         (**self).send(request, progress)
     }
 }

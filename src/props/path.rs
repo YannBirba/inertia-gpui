@@ -81,7 +81,10 @@ fn set_in(node: &mut Value, segments: &[&str], value: Value) {
 }
 
 fn container_for(segment: &str) -> Value {
-    let is_index = segment == "0" || (!segment.starts_with('0') && segment.bytes().all(|b| b.is_ascii_digit()) && !segment.is_empty());
+    let is_index = segment == "0"
+        || (!segment.starts_with('0')
+            && segment.bytes().all(|b| b.is_ascii_digit())
+            && !segment.is_empty());
 
     if is_index {
         Value::Array(Vec::new())
@@ -144,7 +147,10 @@ mod tests {
         set(&mut props, "a.b.c", json!(1));
         set(&mut props, "list.0", json!("x"));
 
-        assert_eq!(Value::Object(props), json!({ "a": { "b": { "c": 1 } }, "list": ["x"] }));
+        assert_eq!(
+            Value::Object(props),
+            json!({ "a": { "b": { "c": 1 } }, "list": ["x"] })
+        );
     }
 
     #[test]

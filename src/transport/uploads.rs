@@ -25,7 +25,11 @@ pub struct FilePart {
 
 impl FilePart {
     /// A file with an explicit MIME type.
-    pub fn new(file_name: impl Into<String>, content_type: impl Into<String>, bytes: Vec<u8>) -> Self {
+    pub fn new(
+        file_name: impl Into<String>,
+        content_type: impl Into<String>,
+        bytes: Vec<u8>,
+    ) -> Self {
         Self {
             file_name: file_name.into(),
             content_type: content_type.into(),
@@ -41,7 +45,11 @@ impl FilePart {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| "file".into());
 
-        Ok(Self::new(file_name, "application/octet-stream", std::fs::read(path)?))
+        Ok(Self::new(
+            file_name,
+            "application/octet-stream",
+            std::fs::read(path)?,
+        ))
     }
 }
 
@@ -79,7 +87,9 @@ impl FormData {
 
     /// Whether any field is a file.
     pub fn has_files(&self) -> bool {
-        self.fields.iter().any(|(_, value)| matches!(value, FormValue::File(_)))
+        self.fields
+            .iter()
+            .any(|(_, value)| matches!(value, FormValue::File(_)))
     }
 
     /// Encode as `multipart/form-data`.
@@ -100,7 +110,11 @@ impl FormData {
             match value {
                 FormValue::Text(text) => {
                     bytes.extend_from_slice(
-                        format!("Content-Disposition: form-data; name=\"{}\"\r\n\r\n", escape(key)).as_bytes(),
+                        format!(
+                            "Content-Disposition: form-data; name=\"{}\"\r\n\r\n",
+                            escape(key)
+                        )
+                        .as_bytes(),
                     );
                     bytes.extend_from_slice(text.as_bytes());
                 }
@@ -171,7 +185,9 @@ pub fn data_into_query(url: &mut Url, data: &Map<String, Value>) {
 
     url.set_query(None);
     if !existing.is_empty() || !fields.is_empty() {
-        url.query_pairs_mut().extend_pairs(existing).extend_pairs(fields);
+        url.query_pairs_mut()
+            .extend_pairs(existing)
+            .extend_pairs(fields);
     }
 }
 
@@ -218,7 +234,10 @@ fn scalar_text(value: &Value) -> String {
 }
 
 fn escape(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace(['\r', '\n'], " ")
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace(['\r', '\n'], " ")
 }
 
 #[cfg(test)]
@@ -229,10 +248,12 @@ mod tests {
 
     #[test]
     fn flattens_like_the_javascript_client() {
-        let data = json!({ "user": { "name": "Ada", "admin": true }, "tags": ["a", "b"], "note": null });
+        let data =
+            json!({ "user": { "name": "Ada", "admin": true }, "tags": ["a", "b"], "note": null });
         let form = FormData::from_json(data.as_object().unwrap());
 
-        let keys: Vec<(&str, &FormValue)> = form.fields.iter().map(|(k, v)| (k.as_str(), v)).collect();
+        let keys: Vec<(&str, &FormValue)> =
+            form.fields.iter().map(|(k, v)| (k.as_str(), v)).collect();
         assert_eq!(
             keys,
             [
@@ -250,20 +271,32 @@ mod tests {
         let form = FormData::from_json(json!({ "name": "Ada" }).as_object().unwrap())
             .file("avatar", FilePart::new("a.png", "image/png", vec![1, 2, 3]));
         let body = form.to_multipart();
-        let boundary = body.content_type.split("boundary=").nth(1).unwrap().to_owned();
+        let boundary = body
+            .content_type
+            .split("boundary=")
+            .nth(1)
+            .unwrap()
+            .to_owned();
         let text = String::from_utf8_lossy(&body.bytes);
 
         assert!(form.has_files());
         assert!(text.starts_with(&format!("--{boundary}\r\n")));
         assert!(text.contains("name=\"name\"\r\n\r\nAda\r\n"));
-        assert!(text.contains("name=\"avatar\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n"));
+        assert!(
+            text.contains("name=\"avatar\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n")
+        );
         assert!(text.ends_with(&format!("--{boundary}--\r\n")));
     }
 
     #[test]
     fn get_data_goes_into_the_query_string() {
         let mut url = Url::parse("http://app.test/users?page=1&sort=name").unwrap();
-        data_into_query(&mut url, json!({ "page": 2, "filter": { "role": "admin" }, "ids": [1, 2] }).as_object().unwrap());
+        data_into_query(
+            &mut url,
+            json!({ "page": 2, "filter": { "role": "admin" }, "ids": [1, 2] })
+                .as_object()
+                .unwrap(),
+        );
 
         assert_eq!(
             url.as_str(),

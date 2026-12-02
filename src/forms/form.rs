@@ -79,7 +79,11 @@ impl Form {
 
     /// Set a value by dotted path.
     pub fn set(&mut self, field: &str, value: impl Serialize) {
-        path::set(&mut self.data, field, serde_json::to_value(value).unwrap_or(Value::Null));
+        path::set(
+            &mut self.data,
+            field,
+            serde_json::to_value(value).unwrap_or(Value::Null),
+        );
     }
 
     /// Attach a file under a flattened key (`avatar`, `photos[0]`),

@@ -46,6 +46,9 @@ pub mod transport;
 pub mod gpui;
 
 pub use forms::{Errors, Form};
-pub use navigation::{Client, ClientConfig, ClientError, PageUpdate, VersionPolicy, VisitError, VisitOptions, VisitOutcome};
+pub use navigation::{
+    Client, ClientConfig, ClientError, PageUpdate, VersionPolicy, VisitError, VisitOptions,
+    VisitOutcome,
+};
 pub use protocol::Page;
 pub use transport::{FilePart, Method, Transport};

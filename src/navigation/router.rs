@@ -19,7 +19,9 @@ use crate::props::deferred;
 use crate::props::merge::{self, MergeContext};
 use crate::protocol::{Classified, Page, classify, headers};
 use crate::transport::uploads::{FormData, data_into_query, json_body};
-use crate::transport::{Body, CookieJar, HttpRequest, Method, ProgressFn, RedirectPolicy, Transport};
+use crate::transport::{
+    Body, CookieJar, HttpRequest, Method, ProgressFn, RedirectPolicy, Transport,
+};
 
 /// What to do when the server runs another asset version than the client.
 ///
@@ -137,7 +139,8 @@ impl Client {
     /// A client for `base_url` over [`crate::transport::ReqwestTransport`].
     #[cfg(feature = "reqwest")]
     pub fn connect(base_url: &str) -> Result<Self, ClientError> {
-        let config = ClientConfig::parse(base_url).map_err(|_| ClientError::InvalidBaseUrl(base_url.into()))?;
+        let config = ClientConfig::parse(base_url)
+            .map_err(|_| ClientError::InvalidBaseUrl(base_url.into()))?;
         if config.base_url.scheme() == "http" && !is_loopback(&config.base_url) {
             tracing::warn!(url = %config.base_url, "connecting to a remote backend over plain HTTP");
         }
@@ -239,7 +242,10 @@ impl Client {
 
     /// Reload the current page in the background, typically with
     /// [`VisitOptions::only`] for a partial reload.
-    pub fn reload(&self, options: VisitOptions) -> impl Future<Output = Result<VisitOutcome, VisitError>> + Send + use<> {
+    pub fn reload(
+        &self,
+        options: VisitOptions,
+    ) -> impl Future<Output = Result<VisitOutcome, VisitError>> + Send + use<> {
         let url = self.lock().page.as_ref().map(|page| page.url.clone());
         let options = VisitOptions {
             is_async: true,
@@ -257,7 +263,10 @@ impl Client {
     }
 
     /// Load one deferred group (see [`PageUpdate::deferred`]).
-    pub fn load_deferred(&self, props: Vec<String>) -> impl Future<Output = Result<VisitOutcome, VisitError>> + Send + use<> {
+    pub fn load_deferred(
+        &self,
+        props: Vec<String>,
+    ) -> impl Future<Output = Result<VisitOutcome, VisitError>> + Send + use<> {
         self.reload(deferred::group_visit(props))
     }
 
@@ -293,7 +302,10 @@ impl Client {
     }
 
     /// Prefetch a `GET` page, so a later visit to it is instant.
-    pub fn prefetch(&self, url: &str) -> impl Future<Output = Result<(), VisitError>> + Send + use<> {
+    pub fn prefetch(
+        &self,
+        url: &str,
+    ) -> impl Future<Output = Result<(), VisitError>> + Send + use<> {
         let inner = self.inner.clone();
         let target = self.resolve(url);
 
@@ -311,7 +323,9 @@ impl Client {
                 Err(Fetched::Error(error)) => return Err(error),
             };
             let mut state = lock(&inner);
-            state.prefetched.insert(cache_key(&target), (page, Instant::now()));
+            state
+                .prefetched
+                .insert(cache_key(&target), (page, Instant::now()));
             Ok(())
         }
     }
@@ -326,7 +340,10 @@ impl Client {
         self.move_in_history(History::forward)
     }
 
-    fn move_in_history(&self, step: fn(&mut History) -> Option<&super::history::HistoryEntry>) -> Option<PageUpdate> {
+    fn move_in_history(
+        &self,
+        step: fn(&mut History) -> Option<&super::history::HistoryEntry>,
+    ) -> Option<PageUpdate> {
         let mut state = self.lock();
         let previous_component = state.page.as_ref().map(|page| page.component.clone());
         let page = step(&mut state.history)?.page.clone();
@@ -400,7 +417,10 @@ pub enum ClientError {
 }
 
 fn lock(inner: &Inner) -> MutexGuard<'_, State> {
-    inner.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    inner
+        .state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[cfg(feature = "reqwest")]
@@ -457,22 +477,33 @@ fn snapshot(inner: &Inner) -> Snapshot {
     }
 }
 
-async fn run(inner: Arc<Inner>, target: Url, options: VisitOptions, navigation: u64, origin: Origin) -> Result<VisitOutcome, VisitError> {
-    if !inner.config.redirects.allows(&inner.config.base_url, &target) {
+async fn run(
+    inner: Arc<Inner>,
+    target: Url,
+    options: VisitOptions,
+    navigation: u64,
+    origin: Origin,
+) -> Result<VisitOutcome, VisitError> {
+    if !inner
+        .config
+        .redirects
+        .allows(&inner.config.base_url, &target)
+    {
         return Err(VisitError::ForeignOrigin(target));
     }
 
     // A fresh prefetched page answers a plain GET visit without a request.
-    let prefetched = if options.method == Method::Get && options.data.is_empty() && !options.is_partial() {
-        let mut state = lock(&inner);
-        let key = cache_key(&target);
-        match state.prefetched.remove(&key) {
-            Some((page, at)) if at.elapsed() < inner.config.prefetch_ttl => Some(page),
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let prefetched =
+        if options.method == Method::Get && options.data.is_empty() && !options.is_partial() {
+            let mut state = lock(&inner);
+            let key = cache_key(&target);
+            match state.prefetched.remove(&key) {
+                Some((page, at)) if at.elapsed() < inner.config.prefetch_ttl => Some(page),
+                _ => None,
+            }
+        } else {
+            None
+        };
 
     let (status, page, options, requested) = match prefetched {
         Some(page) => (200, page, options, target),
@@ -480,7 +511,11 @@ async fn run(inner: Arc<Inner>, target: Url, options: VisitOptions, navigation: 
             let snapshot = snapshot(&inner);
             match fetch(&inner, target.clone(), &options, &snapshot).await {
                 Ok((status, page, full_reload, final_url)) => {
-                    let options = if full_reload { full_visit(options) } else { options };
+                    let options = if full_reload {
+                        full_visit(options)
+                    } else {
+                        options
+                    };
                     (status, page, options, final_url)
                 }
                 Err(Fetched::External(url)) => return Ok(VisitOutcome::External(url)),
@@ -489,7 +524,9 @@ async fn run(inner: Arc<Inner>, target: Url, options: VisitOptions, navigation: 
         }
     };
 
-    apply(&inner, page, status, &options, &requested, navigation, &origin)
+    apply(
+        &inner, page, status, &options, &requested, navigation, &origin,
+    )
 }
 
 enum Fetched {
@@ -515,7 +552,12 @@ fn full_visit(options: VisitOptions) -> VisitOptions {
 
 /// Send a visit and follow redirects until a page arrives. Returns the
 /// status, the page, and whether a location visit turned it into a full visit.
-async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Snapshot) -> Result<(u16, Page, bool, Url), Fetched> {
+async fn fetch(
+    inner: &Inner,
+    target: Url,
+    options: &VisitOptions,
+    snapshot: &Snapshot,
+) -> Result<(u16, Page, bool, Url), Fetched> {
     let config = &inner.config;
     let mut options = options.clone();
     let mut version = snapshot.version.clone();
@@ -527,7 +569,15 @@ async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Sn
     let mut full_reload = false;
 
     loop {
-        let request = build_request(inner, method, &url, &options, body.clone(), snapshot, version.as_deref());
+        let request = build_request(
+            inner,
+            method,
+            &url,
+            &options,
+            body.clone(),
+            snapshot,
+            version.as_deref(),
+        );
         let progress: Option<ProgressFn> = options.progress.clone().filter(|_| body.is_some());
         tracing::debug!(method = %method, url = %url, "inertia visit");
 
@@ -537,7 +587,10 @@ async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Sn
         match classify(response) {
             Classified::Page { status, page } => return Ok((status, *page, full_reload, url)),
             Classified::Redirect { status, location } => {
-                let (next_method, next_url, keeps_body) = config.redirects.next(&config.base_url, &chain, status, &location)?;
+                let (next_method, next_url, keeps_body) =
+                    config
+                        .redirects
+                        .next(&config.base_url, &chain, status, &location)?;
                 method = next_method;
                 url = next_url;
                 if !keeps_body {
@@ -545,12 +598,18 @@ async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Sn
                 }
             }
             Classified::FragmentRedirect { url: location } => {
-                let (_, next_url, _) = config.redirects.next(&config.base_url, &chain, 303, &location)?;
+                let (_, next_url, _) =
+                    config
+                        .redirects
+                        .next(&config.base_url, &chain, 303, &location)?;
                 method = Method::Get;
                 url = next_url;
                 body = None;
             }
-            Classified::Location { url: location, version: server } => {
+            Classified::Location {
+                url: location,
+                version: server,
+            } => {
                 let next = url
                     .join(&location)
                     .map_err(|_| VisitError::InvalidUrl(location.clone()))?;
@@ -570,9 +629,11 @@ async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Sn
                     return Err(Fetched::External(next));
                 }
                 if chain.len() > config.redirects.max_redirects {
-                    return Err(VisitError::Redirect(crate::transport::redirects::RedirectError::TooMany(
-                        config.redirects.max_redirects,
-                    ))
+                    return Err(VisitError::Redirect(
+                        crate::transport::redirects::RedirectError::TooMany(
+                            config.redirects.max_redirects,
+                        ),
+                    )
                     .into());
                 }
 
@@ -594,7 +655,9 @@ async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Sn
                 }
                 .into());
             }
-            Classified::InvalidPage { error, .. } => return Err(VisitError::InvalidPage(error.to_string()).into()),
+            Classified::InvalidPage { error, .. } => {
+                return Err(VisitError::InvalidPage(error.to_string()).into());
+            }
         }
 
         chain.push((method, url.clone()));
@@ -653,7 +716,12 @@ fn build_request(
             set(headers::PARTIAL_COMPONENT, component.clone());
         }
     }
-    let only: Vec<&str> = options.only.iter().chain(&options.reset).map(String::as_str).collect();
+    let only: Vec<&str> = options
+        .only
+        .iter()
+        .chain(&options.reset)
+        .map(String::as_str)
+        .collect();
     if !only.is_empty() {
         set(headers::PARTIAL_DATA, only.join(","));
     }
@@ -680,7 +748,11 @@ fn build_request(
             set(&inner.config.xsrf_header, token);
         }
     }
-    if let Some(referer) = snapshot.referer.as_ref().filter(|referer| referer.origin() == url.origin()) {
+    if let Some(referer) = snapshot
+        .referer
+        .as_ref()
+        .filter(|referer| referer.origin() == url.origin())
+    {
         set("referer", referer.to_string());
     }
     if let Some(cookie) = inner.cookies.header_for(url) {

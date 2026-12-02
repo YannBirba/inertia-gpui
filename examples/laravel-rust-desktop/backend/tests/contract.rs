@@ -7,7 +7,9 @@ use futures::executor::block_on;
 use inertia_gpui::navigation::VersionPolicy;
 use inertia_gpui::realtime::LiveSubscriptions;
 use inertia_gpui::transport::ReqwestTransport;
-use inertia_gpui::{Client, ClientConfig, FilePart, PageUpdate, VisitError, VisitOptions, VisitOutcome};
+use inertia_gpui::{
+    Client, ClientConfig, FilePart, PageUpdate, VisitError, VisitOptions, VisitOutcome,
+};
 use serde_json::json;
 
 /// Start the demo backend on a free port, in its own runtime.
@@ -50,7 +52,10 @@ fn the_first_page_is_json_with_shared_props_and_the_server_version() {
     assert_eq!(home.page.props["greeting"], "Hello from Rust");
     assert_eq!(home.page.props["app"]["name"], "Inertia GPUI demo");
     assert_eq!(home.page.props["auth"]["user"], json!(null));
-    assert_eq!(client.version().as_deref(), Some(inertia_gpui_demo_backend::VERSION));
+    assert_eq!(
+        client.version().as_deref(),
+        Some(inertia_gpui_demo_backend::VERSION)
+    );
 }
 
 #[test]
@@ -62,12 +67,29 @@ fn a_full_crud_works_without_a_rest_api() {
 
     // Create: invalid, then valid.
     visit(&client, "/users/create", VisitOptions::get());
-    let invalid = visit(&client, "/users", VisitOptions::post(json!({ "name": "", "email": "nope" })));
-    assert_eq!(invalid.page.component, "Users/Create", "back to the form, through the Referer");
-    assert_eq!(invalid.errors.first("name"), Some("The name field is required."));
-    assert_eq!(invalid.errors.first("email"), Some("The email field must be a valid email address."));
+    let invalid = visit(
+        &client,
+        "/users",
+        VisitOptions::post(json!({ "name": "", "email": "nope" })),
+    );
+    assert_eq!(
+        invalid.page.component, "Users/Create",
+        "back to the form, through the Referer"
+    );
+    assert_eq!(
+        invalid.errors.first("name"),
+        Some("The name field is required.")
+    );
+    assert_eq!(
+        invalid.errors.first("email"),
+        Some("The email field must be a valid email address.")
+    );
 
-    let created = visit(&client, "/users", VisitOptions::post(json!({ "name": "Grace Hopper", "email": "grace@example.test" })));
+    let created = visit(
+        &client,
+        "/users",
+        VisitOptions::post(json!({ "name": "Grace Hopper", "email": "grace@example.test" })),
+    );
     assert_eq!(created.page.component, "Users/Show");
     assert_eq!(created.page.props["user"]["name"], "Grace Hopper");
     assert_eq!(created.flash["message"], "User created.");
@@ -75,20 +97,39 @@ fn a_full_crud_works_without_a_rest_api() {
     let id = created.page.props["user"]["id"].as_u64().unwrap();
 
     // Update: invalid, then valid.
-    let invalid = visit(&client, &format!("/users/{id}"), VisitOptions::patch(json!({ "name": "", "email": "grace@example.test" })));
+    let invalid = visit(
+        &client,
+        &format!("/users/{id}"),
+        VisitOptions::patch(json!({ "name": "", "email": "grace@example.test" })),
+    );
     assert_eq!(invalid.page.component, "Users/Show");
     assert!(invalid.errors.has("name"));
 
-    let updated = visit(&client, &format!("/users/{id}"), VisitOptions::patch(json!({ "name": "Rear Admiral Hopper", "email": "grace@example.test" })));
+    let updated = visit(
+        &client,
+        &format!("/users/{id}"),
+        VisitOptions::patch(
+            json!({ "name": "Rear Admiral Hopper", "email": "grace@example.test" }),
+        ),
+    );
     assert_eq!(updated.page.props["user"]["name"], "Rear Admiral Hopper");
     assert_eq!(updated.flash["message"], "User updated.");
-    assert!(updated.errors.is_empty(), "errors don't outlive the next page");
+    assert!(
+        updated.errors.is_empty(),
+        "errors don't outlive the next page"
+    );
 
     // Delete.
     let deleted = visit(&client, &format!("/users/{id}"), VisitOptions::delete());
     assert_eq!(deleted.page.component, "Users/Index");
     assert_eq!(deleted.flash["message"], "User deleted.");
-    assert!(deleted.page.props["users"].as_array().unwrap().iter().all(|user| user["id"] != id));
+    assert!(
+        deleted.page.props["users"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|user| user["id"] != id)
+    );
 
     // Missing records render the server's error page.
     let missing = visit(&client, &format!("/users/{id}"), VisitOptions::get());
@@ -102,11 +143,21 @@ fn mutations_need_the_csrf_token_from_the_cookie() {
     let client = Client::connect(&format!("http://{addr}")).unwrap();
 
     // No page visited yet: no session, no token.
-    let refused = block_on(client.visit("/users", VisitOptions::post(json!({ "name": "X", "email": "x@y" }))));
-    assert!(matches!(refused, Err(VisitError::Http { status: 419, .. })), "{refused:?}");
+    let refused = block_on(client.visit(
+        "/users",
+        VisitOptions::post(json!({ "name": "X", "email": "x@y" })),
+    ));
+    assert!(
+        matches!(refused, Err(VisitError::Http { status: 419, .. })),
+        "{refused:?}"
+    );
 
     visit(&client, "/users/create", VisitOptions::get());
-    let created = visit(&client, "/users", VisitOptions::post(json!({ "name": "X", "email": "x@y" })));
+    let created = visit(
+        &client,
+        "/users",
+        VisitOptions::post(json!({ "name": "X", "email": "x@y" })),
+    );
     assert_eq!(created.page.component, "Users/Show");
 }
 
@@ -118,7 +169,10 @@ fn partial_reloads_only_fetch_what_they_ask_for() {
     let reloaded = page(block_on(client.reload(VisitOptions::get().only(["title"]))));
 
     assert_eq!(reloaded.page.props["title"], "Dashboard");
-    assert_eq!(reloaded.page.props["app"]["name"], "Inertia GPUI demo", "unrequested props are kept");
+    assert_eq!(
+        reloaded.page.props["app"]["name"], "Inertia GPUI demo",
+        "unrequested props are kept"
+    );
 }
 
 #[test]
@@ -127,7 +181,10 @@ fn deferred_props_load_after_the_page() {
 
     let dashboard = visit(&client, "/dashboard", VisitOptions::get());
     assert!(dashboard.page.get("stats").is_none());
-    assert_eq!(dashboard.deferred, [("default".to_owned(), vec!["stats".to_owned()])]);
+    assert_eq!(
+        dashboard.deferred,
+        [("default".to_owned(), vec!["stats".to_owned()])]
+    );
 
     let (_, props) = dashboard.deferred[0].clone();
     let loaded = page(block_on(client.load_deferred(props)));
@@ -141,16 +198,27 @@ fn sessions_survive_between_requests_and_logout_clears_the_history() {
     let client = client();
     visit(&client, "/login", VisitOptions::get());
 
-    let refused = visit(&client, "/login", VisitOptions::post(json!({ "email": "nobody" })));
+    let refused = visit(
+        &client,
+        "/login",
+        VisitOptions::post(json!({ "email": "nobody" })),
+    );
     assert_eq!(refused.page.component, "Auth/Login");
     assert!(refused.errors.has("email"));
 
-    let dashboard = visit(&client, "/login", VisitOptions::post(json!({ "email": "ada@example.test" })));
+    let dashboard = visit(
+        &client,
+        "/login",
+        VisitOptions::post(json!({ "email": "ada@example.test" })),
+    );
     assert_eq!(dashboard.page.component, "Dashboard");
     assert_eq!(dashboard.page.props["auth"]["user"], "ada@example.test");
 
     let profile = visit(&client, "/profile", VisitOptions::get());
-    assert_eq!(profile.page.props["auth"]["user"], "ada@example.test", "the session cookie is kept");
+    assert_eq!(
+        profile.page.props["auth"]["user"], "ada@example.test",
+        "the session cookie is kept"
+    );
     assert!(client.history().len() >= 3);
 
     let login = visit(&client, "/logout", VisitOptions::post(json!({})));
@@ -166,7 +234,10 @@ fn uploads_are_sent_as_multipart() {
     visit(&client, "/documents", VisitOptions::get());
 
     let options = VisitOptions::post(json!({ "title": "Report" }))
-        .file("document", FilePart::new("report.txt", "text/plain", vec![b'x'; 100_000]))
+        .file(
+            "document",
+            FilePart::new("report.txt", "text/plain", vec![b'x'; 100_000]),
+        )
         .on_progress(|_| {});
     let back = visit(&client, "/documents", options);
 
@@ -186,7 +257,9 @@ fn external_locations_are_reported() {
 
     let outcome = block_on(client.visit("/away", VisitOptions::get())).unwrap();
 
-    assert!(matches!(outcome, VisitOutcome::External(url) if url.as_str() == "https://inertiajs.com/"));
+    assert!(
+        matches!(outcome, VisitOutcome::External(url) if url.as_str() == "https://inertiajs.com/")
+    );
 }
 
 #[test]
@@ -212,5 +285,7 @@ fn a_strict_client_refuses_another_server_version() {
 
     let error = block_on(client.visit("/", VisitOptions::get())).unwrap_err();
 
-    assert!(matches!(error, VisitError::VersionMismatch { ref server, .. } if server == inertia_gpui_demo_backend::VERSION));
+    assert!(
+        matches!(error, VisitError::VersionMismatch { ref server, .. } if server == inertia_gpui_demo_backend::VERSION)
+    );
 }
