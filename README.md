@@ -1,1 +1,171 @@
 # inertia-gpui
+
+A native Rust client for the [Inertia.js](https://inertiajs.com) **v3** protocol, with an adapter for
+[GPUI](https://www.gpui.rs).
+
+Your backend (for instance Laravel for Rust with [`inertia-laravel-rust`](https://github.com/inertiajs/inertia-laravel-rust))
+keeps routing, controllers, authentication, validation and data, and returns Inertia pages. `inertia-gpui`
+fetches those pages and hands them to **native GPUI views**: no browser, no WebView, no HTML, no JavaScript.
+
+```
+GPUI views  ◀──  inertia-gpui (registry · client · props merge · transport)  ◀── HTTP ──  Inertia backend
+```
+
+The design is described in [docs/RFC-001.md](docs/RFC-001.md), and what's implemented is listed in
+[docs/STATUS.md](docs/STATUS.md).
+
+## Quick start
+
+```toml
+[dependencies]
+inertia-gpui = { version = "0.1", features = ["gpui"] }
+gpui = "0.2.2"
+```
+
+Write one GPUI view per Inertia component:
+
+```rust
+use gpui::{Context, IntoElement, ParentElement, Render, Window, div};
+use inertia_gpui::gpui::{InertiaPage, Navigator};
+use inertia_gpui::Page;
+
+struct UsersIndex {
+    users: Vec<serde_json::Value>,
+    inertia: Navigator,
+}
+
+impl InertiaPage for UsersIndex {
+    fn new(page: &Page, inertia: Navigator, _: &mut Window, _: &mut Context<Self>) -> Self {
+        Self { users: page.prop("users").and_then(Result::ok).unwrap_or_default(), inertia }
+    }
+
+    // Partial reloads, deferred props and form errors land here (same component).
+    fn page_updated(&mut self, page: &Page, _: &mut Window, cx: &mut Context<Self>) {
+        self.users = page.prop("users").and_then(Result::ok).unwrap_or_default();
+        cx.notify();
+    }
+}
+
+impl Render for UsersIndex {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().children(self.users.iter().map(|user| user["name"].to_string()))
+    }
+}
+```
+
+Register the components and mount the root view:
+
+```rust
+use gpui::{AppContext, Application};
+use inertia_gpui::gpui::{InertiaApp, PageRegistry};
+use inertia_gpui::{Client, VisitOptions};
+
+fn main() {
+    let client = Client::connect("http://127.0.0.1:8000").unwrap();
+
+    Application::new().run(move |cx| {
+        cx.open_window(Default::default(), |window, cx| {
+            let registry = PageRegistry::new().register::<UsersIndex>("Users/Index");
+            let app = cx.new(|_| InertiaApp::new(client, registry).with_title(|page| Some(page.component.clone())));
+            app.update(cx, |app, cx| app.visit("/users", VisitOptions::get(), window, cx));
+            app
+        })
+        .unwrap();
+    });
+}
+```
+
+Navigate from a page with its `Navigator`: `inertia.visit("/users/1", VisitOptions::get(), window, cx)`,
+`inertia.reload(VisitOptions::get().only(["stats"]), window, cx)`, `inertia.back(window, cx)`.
+
+### Forms
+
+The backend validates. A failed submission redirects back and the errors arrive in the `errors` prop;
+`Form` carries them to the view, keeps the values, and tracks the submission state:
+
+```rust
+let options = self.form.start(Method::Post);          // processing = true
+let submit = self.inertia.submit("/users", options, window, cx);
+cx.spawn(async move |this, cx| {
+    let result = submit.await;
+    this.update(cx, |this, cx| { this.form.finish(&result); cx.notify() }).ok(); // errors or success
+})
+.detach();
+```
+
+Files go through `form.set_file("avatar", FilePart::read(path)?)`. A form with files is sent as
+`multipart/form-data`, with upload progress.
+
+### Without GPUI
+
+The client knows nothing about GPUI. Without the `gpui` feature you get the protocol client alone, and you
+can await its futures on any executor:
+
+```rust
+let client = inertia_gpui::Client::connect("http://127.0.0.1:8000")?;
+if let VisitOutcome::Page(update) = client.visit("/users", VisitOptions::get()).await? {
+    println!("{}: {:?}", update.page.component, update.page.props);
+}
+```
+
+## Layers
+
+| Module | Role | Knows GPUI? |
+|---|---|---|
+| `protocol` | Page object v3, headers, response classification | no |
+| `transport` | `Transport` trait, reqwest transport, cookie jar, redirects, multipart | no |
+| `props` | Merge engine (merge, prepend, deep merge, match on, once props), deferred props | no |
+| `navigation` | `Client`: visits, history, cancellation, stale responses, prefetch, infinite scroll | no |
+| `forms` | `Form`, `Errors` | no |
+| `realtime` | Subscriptions derived from live props (no WebSocket client yet) | no |
+| `gpui` | `PageRegistry`, `InertiaApp`, `Navigator`, `Poll` | yes |
+
+The prop merge rules are ported from the official JavaScript client, so a partial reload merges the same way
+natively as in a browser.
+
+## Native specifics
+
+- **First visit**: it's an Inertia visit too (`X-Inertia: true`), so the backend returns JSON, not HTML.
+- **Version**: the browser reloads on a version mismatch. A native build can't, so by default the client
+  adopts the server's version (`VersionPolicy::Adopt`). Use `VersionPolicy::Strict` to refuse a mismatch.
+- **Cookies and CSRF**: the client keeps an in-memory cookie jar that honours `Secure`, `Domain`, `Path` and
+  expiry. On mutations it sends the `XSRF-TOKEN` cookie back as `X-XSRF-TOKEN`, like Laravel expects. It also
+  sends `Referer`, which servers use to redirect "back" after a failed validation.
+- **Redirects**: the client follows redirects itself (the transport never does), with loop detection and a
+  same-origin policy. `X-Inertia-Location` to another origin becomes an `InertiaEvent::External`. Nothing is
+  opened automatically.
+- **History**: kept in memory only. Going back restores the snapshot without a request. `clearHistory`
+  empties it. Nothing is written to disk, so `encryptHistory` pages never leave memory.
+- **Polling** pauses while the window is inactive (the native counterpart of a background tab), unless
+  `keep_alive()` is set.
+
+## Example and tests
+
+`examples/laravel-rust-desktop/` contains:
+
+- `backend/`: a demo Inertia server (`inertia-laravel-rust` + Axum) with the scenarios of RFC §14.2 (CRUD,
+  validation, deferred, shared and live props, login/logout, uploads, external redirect, CSRF).
+- `desktop/`: a GPUI desktop client for it.
+
+```sh
+cargo run -p inertia-gpui-demo-backend --ignore-rust-version   # http://127.0.0.1:8000
+cargo run -p inertia-gpui-demo-desktop
+```
+
+| Command | What it runs |
+|---|---|
+| `cargo test` | Unit and protocol tests (scripted HTTP, no server, no GPUI) |
+| `cargo test --features gpui` | Also GPUI integration tests (`gpui::test`, scripted HTTP) |
+| `cargo test --workspace --all-features --ignore-rust-version` | Also contract tests against the real server, and an end-to-end test of the desktop example |
+
+`inertia-laravel-rust` declares `rust-version = 1.99` but builds with older toolchains, hence
+`--ignore-rust-version` for the example crates. The library itself has no such requirement.
+
+On Linux, GPUI needs `libxkbcommon-dev`, `libxkbcommon-x11-dev`, `libfontconfig-dev` and `libvulkan1` (or
+`mesa-vulkan-drivers`). This repository patches GPUI 0.2.2's `xattr` dependency
+([`vendor/xattr`](vendor/xattr)), which no longer builds with recent `libc` releases. The patch only applies
+when building this repository. Applications depending on `gpui` 0.2.2 may need the same patch.
+
+## License
+
+MIT

@@ -1,0 +1,93 @@
+# Implementation status
+
+Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · 🟡 partial · ⏳ not started.
+
+"Contract" means tested against the real `inertia-laravel-rust` server over HTTP
+(`examples/laravel-rust-desktop/backend/tests/contract.rs`). "GPUI" means tested with GPUI's own harness.
+
+## Phase 0 — Technical validation ✅
+
+| Item | Status | Notes |
+|---|---|---|
+| Demo backend | ✅ | `examples/laravel-rust-desktop/backend` (inertia-laravel-rust + Axum) |
+| Route returning an Inertia page | ✅ | Contract |
+| JSON response with `X-Inertia` | ✅ | The first visit is an Inertia visit too |
+| Required headers identified | ✅ | `X-Inertia`, `X-Inertia-Version`, plus `Referer` for "back" redirects (see below) |
+| Sessions and CSRF | ✅ | Cookie jar + `XSRF-TOKEN` → `X-XSRF-TOKEN`. The demo's CSRF middleware is a Laravel-style stand-in: `inertia-laravel-rust` ships none, and the exact Laravel Rust middleware hasn't been checked |
+| Minimal GPUI app | ✅ | `examples/laravel-rust-desktop/desktop` |
+| Page received and deserialized | ✅ | |
+
+## Phase 1 — Protocol and transport ✅
+
+| Item | Status | Notes |
+|---|---|---|
+| Page object v3 | ✅ | All server fields, optional fields tolerated |
+| Headers | ✅ | Every header of `header.rs`, names identical |
+| Async HTTP transport | ✅ | `Transport` trait; `ReqwestTransport` on its own Tokio runtime, executor-agnostic futures |
+| Cookies | ✅ | In memory, `Secure`/`Domain`/`Path`/expiry honoured |
+| HTTP methods | ✅ | GET (query string), POST/PUT/PATCH/DELETE (JSON or multipart) |
+| Redirects | ✅ | Followed by the client: 301/302/303/307/308, loops, max hops, same origin |
+| `409` + `X-Inertia-Location` / `X-Inertia-Redirect` | ✅ | Same origin → fresh visit; other origin → `External` |
+| Network errors | ✅ | Structured `VisitError` |
+| Versioning | ✅ | `Adopt` (default) or `Strict` |
+
+## Phase 2 — Pages and GPUI navigation ✅
+
+| Item | Status | Notes |
+|---|---|---|
+| Page registry | ✅ | Names are only map keys, never paths or code |
+| Mount / update / replace | ✅ | GPUI; a component change replaces the view, the same component updates it |
+| History, back, forward | ✅ | In memory, snapshot restored without a request |
+| Unknown pages | ✅ | `Status::Failed` + `InertiaEvent::UnknownComponent` |
+| Never blocking the UI thread | ✅ | Network on transport threads; results applied on GPUI's executor if the entity still exists |
+| Stale responses | ✅ | A new navigation cancels the previous one; late background responses are discarded |
+
+## Phase 3 — Props and forms ✅
+
+| Item | Status | Notes |
+|---|---|---|
+| Shared props | ✅ | Contract |
+| Partial reloads (`only`, `except`, `reset`) | ✅ | Contract |
+| Merge / prepend / deep merge / match on | ✅ | Ported from the JavaScript client, unit-tested |
+| Deferred props | ✅ | Loaded per group after mounting; contract + GPUI |
+| Form submissions, validation errors, error bags | ✅ | Contract + GPUI + example end-to-end test |
+| Flash data | ✅ | `InertiaEvent::Flash`; not kept in history |
+| Multipart uploads | ✅ | Several files, progress callback; contract |
+
+## Phase 4 — Advanced features 🟡
+
+| Item | Status | Notes |
+|---|---|---|
+| Once props | ✅ | `X-Inertia-Except-Once-Props` + restore with expiry |
+| Prefetching | ✅ | `Client::prefetch`, TTL cache, `Purpose: prefetch` |
+| Polling | ✅ | `Poll`, pauses in inactive windows |
+| Infinite scroll | ✅ | `Client::load_scroll_page`, merge intent header, URL kept. No list widget: that's up to the app |
+| Optimistic updates | ⏳ | Views can update local state before a visit. No rollback helper yet |
+| Live props | 🟡 | Metadata → subscriptions and throttled reloads (`realtime`). **No WebSocket/Reverb client yet** |
+| History encryption | 🟡 | History is memory-only, so nothing sensitive is persisted. No encrypted persistence. Don't claim full support |
+| Big integers | 🟡 | `protocol::big_integer` reads `{"$bigint": ...}` markers; they aren't revived automatically |
+
+## Phase 5 — Stabilization 🟡
+
+| Item | Status |
+|---|---|
+| Server compatibility tests | ✅ 10 contract tests |
+| GPUI tests | ✅ 9 tests + 1 end-to-end test of the example |
+| Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
+| Logout tests | ✅ contract (`clearHistory`, session) |
+| Security tests | 🟡 redirects to other origins, `Secure` cookies, CSRF scoped to the backend's origin. No dedicated audit |
+| Public docs | 🟡 README + rustdoc |
+| Full example | ✅ |
+| crates.io release | ⏳ |
+
+## Known limitations
+
+- **WebSocket**: live props are planned (channels, events, throttling) but not received. Pusher/Reverb
+  protocol client to be written.
+- **Cookie persistence**: cookies live in memory only. Persistence waits for OS secure storage
+  (Keychain, libsecret, Credential Manager).
+- **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
+  repository patches it (`vendor/xattr`).
+- **Rendering not checked visually**: the container used for development has no usable Vulkan presentation
+  (GPUI's own `hello_world` renders black under Xvfb). The example is verified through GPUI's test harness
+  against the real backend, not by screenshots.
