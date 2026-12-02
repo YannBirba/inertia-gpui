@@ -1,0 +1,35 @@
+[package]
+name = "inertia-gpui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A native Rust client for the Inertia.js v3 protocol, with a GPUI adapter"
+license = "MIT"
+readme = "README.md"
+keywords = ["inertia", "gpui", "laravel", "native", "desktop"]
+categories = ["gui", "web-programming::http-client"]
+
+[features]
+default = ["reqwest"]
+## An HTTP transport built on reqwest, driven by its own Tokio runtime.
+reqwest = ["dep:reqwest", "dep:tokio"]
+## The GPUI adapter: page registry, view lifecycle and navigation helpers.
+gpui = ["dep:gpui"]
+
+[dependencies]
+cookie_store = { version = "0.22", default-features = false }
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+indexmap = { version = "2", features = ["serde"] }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+tracing = "0.1"
+url = "2"
+
+gpui = { version = "0.2.2", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
+
+[dev-dependencies]
+futures = { version = "0.3", features = ["executor"] }
