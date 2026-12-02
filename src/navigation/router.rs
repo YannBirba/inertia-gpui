@@ -305,7 +305,7 @@ impl Client {
                 ..VisitOptions::default()
             };
             let snapshot = snapshot(&inner);
-            let (_, page, _) = match fetch(&inner, target.clone(), &options, &snapshot).await {
+            let (_, page, _, _) = match fetch(&inner, target.clone(), &options, &snapshot).await {
                 Ok(fetched) => fetched,
                 Err(Fetched::External(url)) => return Err(VisitError::ForeignOrigin(url)),
                 Err(Fetched::Error(error)) => return Err(error),
@@ -463,14 +463,14 @@ async fn run(inner: Arc<Inner>, target: Url, options: VisitOptions, navigation: 
         None
     };
 
-    let (status, page, options) = match prefetched {
-        Some(page) => (200, page, options),
+    let (status, page, options, requested) = match prefetched {
+        Some(page) => (200, page, options, target),
         None => {
             let snapshot = snapshot(&inner);
             match fetch(&inner, target.clone(), &options, &snapshot).await {
-                Ok((status, page, full_reload)) => {
+                Ok((status, page, full_reload, final_url)) => {
                     let options = if full_reload { full_visit(options) } else { options };
-                    (status, page, options)
+                    (status, page, options, final_url)
                 }
                 Err(Fetched::External(url)) => return Ok(VisitOutcome::External(url)),
                 Err(Fetched::Error(error)) => return Err(error),
@@ -478,7 +478,7 @@ async fn run(inner: Arc<Inner>, target: Url, options: VisitOptions, navigation: 
         }
     };
 
-    apply(&inner, page, status, &options, &target, navigation, &origin)
+    apply(&inner, page, status, &options, &requested, navigation, &origin)
 }
 
 enum Fetched {
@@ -504,7 +504,7 @@ fn full_visit(options: VisitOptions) -> VisitOptions {
 
 /// Send a visit and follow redirects until a page arrives. Returns the
 /// status, the page, and whether a location visit turned it into a full visit.
-async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Snapshot) -> Result<(u16, Page, bool), Fetched> {
+async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Snapshot) -> Result<(u16, Page, bool, Url), Fetched> {
     let config = &inner.config;
     let mut options = options.clone();
     let mut version = snapshot.version.clone();
@@ -524,7 +524,7 @@ async fn fetch(inner: &Inner, target: Url, options: &VisitOptions, snapshot: &Sn
         inner.cookies.store(&url, response.headers("set-cookie"));
 
         match classify(response) {
-            Classified::Page { status, page } => return Ok((status, *page, full_reload)),
+            Classified::Page { status, page } => return Ok((status, *page, full_reload, url)),
             Classified::Redirect { status, location } => {
                 let (next_method, next_url, keeps_body) = config.redirects.next(&config.base_url, &chain, status, &location)?;
                 method = next_method;

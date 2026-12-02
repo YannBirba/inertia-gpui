@@ -123,6 +123,9 @@ fn merge_partial(current: &Page, incoming: &mut Page, ctx: &MergeContext<'_>) {
     metadata.scroll_props = overlay(&current.metadata.scroll_props, &metadata.scroll_props);
     metadata.live_props = overlay(&current.metadata.live_props, &metadata.live_props);
     metadata.once_props = overlay(&current.metadata.once_props, &metadata.once_props);
+    // Keep the page's deferred groups, so props still loading stay known as
+    // pending (the JavaScript client keeps them as `initialDeferredProps`).
+    metadata.deferred_props = overlay(&current.metadata.deferred_props, &metadata.deferred_props);
 
     // Deferred loads replay the initial flash; a plain partial reload uses
     // whatever the server sent, clearing stale flash.

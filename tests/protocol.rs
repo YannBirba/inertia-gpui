@@ -3,6 +3,7 @@
 
 mod support;
 
+use futures::FutureExt;
 use futures::executor::block_on;
 use inertia_gpui::navigation::VersionPolicy;
 use inertia_gpui::transport::Method;
@@ -339,7 +340,9 @@ fn a_new_navigation_cancels_the_previous_one() {
     mock.reply(page(json!({ "component": "B", "props": {}, "url": "/b", "version": "1" })));
     let client = client(&mock);
 
-    let first = client.visit("/a", VisitOptions::get());
+    // Futures are lazy: poll the first visit once so its request is sent.
+    let mut first = Box::pin(client.visit("/a", VisitOptions::get()));
+    assert!((&mut first).now_or_never().is_none());
     let second = client.visit("/b", VisitOptions::get());
 
     let (first, second) = block_on(async {
@@ -363,7 +366,8 @@ fn stale_background_responses_are_discarded() {
     let client = client(&mock);
 
     block_on(client.visit("/a", VisitOptions::get())).unwrap();
-    let reload = client.reload(VisitOptions::get().only(["x"]));
+    let mut reload = Box::pin(client.reload(VisitOptions::get().only(["x"])));
+    assert!((&mut reload).now_or_never().is_none());
     block_on(client.visit("/b", VisitOptions::get())).unwrap();
     let _ = slow.send(page(json!({ "component": "A", "props": { "x": 2 }, "url": "/a", "version": "1" })));
 
