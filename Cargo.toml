@@ -38,5 +38,11 @@ gpui = { version = "0.2.2", features = ["test-support"] }
 # gpui 0.2.2 pulls xattr 0.2.3, which no longer builds on Linux with recent
 # libc releases (`ENOATTR` was removed). This patch only applies when building
 # this repository (tests, examples); see vendor/xattr.
+[workspace]
+members = [".", "examples/laravel-rust-desktop/backend", "examples/laravel-rust-desktop/desktop"]
+# The demo backend depends on inertia-laravel-rust, which requires Rust 1.99;
+# keep plain `cargo build`/`cargo test` on the library only.
+default-members = ["."]
+
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }

@@ -429,6 +429,9 @@ fn now_millis() -> u64 {
 /// What the request headers depend on, read once at the start of a visit.
 struct Snapshot {
     component: Option<String>,
+    /// The current page's absolute URL, sent as `Referer`: servers redirect
+    /// "back" to it after a failed validation, as browsers send it for free.
+    referer: Option<Url>,
     version: Option<String>,
     once_props: Vec<String>,
 }
@@ -437,6 +440,14 @@ fn snapshot(inner: &Inner) -> Snapshot {
     let state = lock(inner);
     Snapshot {
         component: state.page.as_ref().map(|page| page.component.clone()),
+        referer: state
+            .page
+            .as_ref()
+            .and_then(|page| inner.config.base_url.join(&page.url).ok())
+            .map(|mut url| {
+                url.set_fragment(None);
+                url
+            }),
         version: state.version.clone(),
         once_props: state
             .page
@@ -668,6 +679,9 @@ fn build_request(
         if let Some(token) = inner.cookies.get(url, &inner.config.xsrf_cookie) {
             set(&inner.config.xsrf_header, token);
         }
+    }
+    if let Some(referer) = snapshot.referer.as_ref().filter(|referer| referer.origin() == url.origin()) {
+        set("referer", referer.to_string());
     }
     if let Some(cookie) = inner.cookies.header_for(url) {
         set("cookie", cookie);

@@ -104,6 +104,7 @@ fn failed_validation_redirects_back_with_errors_and_keeps_cookies() {
     assert_eq!(post.method, Method::Post);
     assert_eq!(post.header("x-xsrf-token"), Some("tok=1"));
     assert_eq!(post.header("cookie"), Some("XSRF-TOKEN=tok%3D1"));
+    assert_eq!(post.header("referer"), Some("http://app.test/users"), "servers redirect back to the referer");
     assert_eq!(String::from_utf8(post.body.unwrap().bytes).unwrap(), r#"{"email":""}"#);
 
     let follow = mock.request(2);
