@@ -33,3 +33,10 @@ tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 
 [dev-dependencies]
 futures = { version = "0.3", features = ["executor"] }
+gpui = { version = "0.2.2", features = ["test-support"] }
+
+# gpui 0.2.2 pulls xattr 0.2.3, which no longer builds on Linux with recent
+# libc releases (`ENOATTR` was removed). This patch only applies when building
+# this repository (tests, examples); see vendor/xattr.
+[patch.crates-io]
+xattr = { path = "vendor/xattr" }
