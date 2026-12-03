@@ -4,50 +4,18 @@ mod support;
 
 use std::time::Duration;
 
-use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
-use futures::future::{BoxFuture, Either};
-use futures::{FutureExt, StreamExt};
+use futures::StreamExt;
+use futures::channel::mpsc::UnboundedReceiver;
+use futures::future::Either;
 use futures_timer::Delay;
-use inertia_gpui::realtime::{
-    Connector, Realtime, RealtimeConfig, RealtimeError, RealtimeEvent, Socket,
-};
+use inertia_gpui::realtime::{Realtime, RealtimeConfig, RealtimeEvent};
 use inertia_gpui::transport::{HttpResponse, Method};
 use inertia_gpui::{Client, ClientConfig, VisitOptions, VisitOutcome};
 use serde_json::{Value, json};
-use support::{Mock, page, with_header};
-use url::Url;
+use support::{Mock, Scripted, Server, page, with_header};
 
-/// The server side of a scripted socket.
-struct Server {
-    to_client: UnboundedSender<String>,
-    from_client: UnboundedReceiver<String>,
-}
-
-impl Server {
-    fn send(&self, frame: Value) {
-        self.to_client.unbounded_send(frame.to_string()).unwrap();
-    }
-
-    fn receive(&mut self) -> Value {
-        serde_json::from_str(&within(self.from_client.next()).expect("socket closed")).unwrap()
-    }
-}
-
-/// Hands each connection to the test.
-struct Scripted {
-    servers: UnboundedSender<Server>,
-}
-
-impl Connector for Scripted {
-    fn connect(&self, _: &Url) -> BoxFuture<'static, Result<Socket, RealtimeError>> {
-        let (to_client, incoming) = mpsc::unbounded();
-        let (outgoing, from_client) = mpsc::unbounded();
-        let _ = self.servers.unbounded_send(Server {
-            to_client,
-            from_client,
-        });
-        futures::future::ready(Ok(Socket { outgoing, incoming })).boxed()
-    }
+fn receive(server: &mut Server) -> Value {
+    serde_json::from_str(&within(server.from_client.next()).expect("socket closed")).unwrap()
 }
 
 fn within<F: std::future::Future + Unpin>(future: F) -> F::Output {
@@ -97,11 +65,11 @@ fn start(
         ClientConfig::parse("http://app.test").unwrap(),
         mock.clone(),
     );
-    let (servers, connections) = mpsc::unbounded();
+    let (scripted, connections) = Scripted::new();
     let mut config = RealtimeConfig::reverb("ws://ws.test", "key").unwrap();
     config.reconnect_min = Duration::from_millis(10);
 
-    let (realtime, events, driver) = Realtime::new(config, client.clone(), Scripted { servers });
+    let (realtime, events, driver) = Realtime::new(config, client.clone(), scripted);
     std::thread::spawn(move || futures::executor::block_on(driver));
     (client, realtime, events, connections)
 }
@@ -134,7 +102,7 @@ fn authorizes_private_channels_with_the_session_and_delivers_events() {
         })
     );
     assert_eq!(
-        server.receive(),
+        receive(&mut server),
         json!({ "event": "pusher:subscribe", "data": { "channel": "private-orders.1", "auth": "key:signature" } })
     );
 
@@ -159,14 +127,14 @@ fn authorizes_private_channels_with_the_session_and_delivers_events() {
     // Server pings are answered.
     server.send(json!({ "event": "pusher:ping", "data": {} }));
     assert_eq!(
-        server.receive(),
+        receive(&mut server),
         json!({ "event": "pusher:pong", "data": {} })
     );
 
     // Leaving the page unsubscribes.
     realtime.set_channels(Vec::<String>::new());
     assert_eq!(
-        server.receive(),
+        receive(&mut server),
         json!({ "event": "pusher:unsubscribe", "data": { "channel": "private-orders.1" } })
     );
 }
@@ -181,7 +149,7 @@ fn reconnects_and_subscribes_again() {
     server.send(connected("1.1"));
     within(events.next());
     assert_eq!(
-        server.receive(),
+        receive(&mut server),
         json!({ "event": "pusher:subscribe", "data": { "channel": "orders" } })
     );
 
@@ -201,7 +169,7 @@ fn reconnects_and_subscribes_again() {
         })
     );
     assert_eq!(
-        server.receive(),
+        receive(&mut server),
         json!({ "event": "pusher:subscribe", "data": { "channel": "orders" } })
     );
 

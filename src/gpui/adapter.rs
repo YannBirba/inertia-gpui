@@ -1,10 +1,13 @@
 //! The root view that connects the Inertia client to GPUI.
 
 use std::rc::Rc;
+use std::time::Instant;
+
+use futures::StreamExt;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, Styled, Task,
-    WeakEntity, Window, div,
+    App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, Styled,
+    Task, WeakEntity, Window, div,
 };
 use serde_json::{Map, Value};
 
@@ -12,6 +15,7 @@ use super::registry::{MountedPage, PageRegistry, RegistryError};
 use crate::forms::Errors;
 use crate::navigation::{Client, PageUpdate, VisitError, VisitOptions, VisitOutcome};
 use crate::protocol::Page;
+use crate::realtime::{Connector, LiveSubscriptions, Realtime, RealtimeConfig, RealtimeEvent};
 
 /// Where the application stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +49,10 @@ pub enum InertiaEvent {
     Failed(VisitError),
     /// No view is registered for the component the server sent.
     UnknownComponent(String),
+    /// Something happened on the realtime connection (a broadcast event,
+    /// a refused channel, a lost connection...). Live props reload by
+    /// themselves; this is for toasts, presence, status indicators.
+    Realtime(RealtimeEvent),
 }
 
 type TitleFn = Box<dyn Fn(&Page) -> Option<String>>;
@@ -63,6 +71,9 @@ pub struct InertiaApp {
     navigation: Option<Task<Result<VisitOutcome, VisitError>>>,
     background: Vec<Task<()>>,
     title: Option<TitleFn>,
+    realtime: Option<Realtime>,
+    realtime_tasks: Vec<Task<()>>,
+    live: LiveSubscriptions,
 }
 
 impl EventEmitter<InertiaEvent> for InertiaApp {}
@@ -78,6 +89,9 @@ impl InertiaApp {
             navigation: None,
             background: Vec::new(),
             title: None,
+            realtime: None,
+            realtime_tasks: Vec::new(),
+            live: LiveSubscriptions::default(),
         }
     }
 
@@ -107,6 +121,74 @@ impl InertiaApp {
     /// The mounted page view.
     pub fn mounted(&self) -> Option<&MountedPage> {
         self.mounted.as_ref()
+    }
+
+    /// The realtime connection, once [`InertiaApp::connect_realtime`] was called.
+    pub fn realtime(&self) -> Option<&Realtime> {
+        self.realtime.as_ref()
+    }
+
+    /// Receive live props: the app listens to the channels of each page's
+    /// live props, and reloads the props an event refreshes (in the
+    /// background, throttled). Every realtime event is also published as
+    /// [`InertiaEvent::Realtime`]. The connection lives as long as the app;
+    /// calling this again replaces it.
+    pub fn connect_realtime(
+        &mut self,
+        config: RealtimeConfig,
+        connector: impl Connector,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (realtime, mut events, driver) = Realtime::new(config, self.client.clone(), connector);
+        let driver = cx.background_spawn(driver);
+        let listen = cx.spawn_in(window, async move |this, cx| {
+            while let Some(event) = events.next().await {
+                let applied =
+                    this.update_in(cx, |this, window, cx| this.on_realtime(event, window, cx));
+                if applied.is_err() {
+                    break;
+                }
+            }
+        });
+
+        if let Some(page) = self.client.page() {
+            self.live.refresh(&page);
+        }
+        realtime.follow_plan(&self.live);
+        self.realtime = Some(realtime);
+        self.realtime_tasks = vec![driver, listen];
+    }
+
+    /// [`InertiaApp::connect_realtime`] to a Reverb server (`ws://host:port`)
+    /// with the tokio-tungstenite connector.
+    #[cfg(feature = "websocket")]
+    pub fn connect_reverb(
+        &mut self,
+        server: &str,
+        app_key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), crate::realtime::RealtimeError> {
+        let config = RealtimeConfig::reverb(server, app_key)
+            .map_err(|error| crate::realtime::RealtimeError::Connect(error.to_string()))?;
+        let connector = crate::realtime::TungsteniteConnector::new()
+            .map_err(|error| crate::realtime::RealtimeError::Connect(error.to_string()))?;
+        self.connect_realtime(config, connector, window, cx);
+        Ok(())
+    }
+
+    fn on_realtime(&mut self, event: RealtimeEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let RealtimeEvent::Broadcast(broadcast) = &event {
+            if let Some(options) =
+                self.live
+                    .on_event(&broadcast.channel, &broadcast.event, Instant::now())
+            {
+                tracing::debug!(event = broadcast.event, props = ?options.only, "live props reload");
+                self.reload(options, window, cx).detach();
+            }
+        }
+        cx.emit(InertiaEvent::Realtime(event));
     }
 
     /// A handle pages use to navigate.
@@ -218,6 +300,11 @@ impl InertiaApp {
                     return;
                 }
             }
+        }
+
+        self.live.refresh(page);
+        if let Some(realtime) = &self.realtime {
+            realtime.follow_plan(&self.live);
         }
 
         if let Some(title) = self.title.as_ref().and_then(|title| title(page)) {
