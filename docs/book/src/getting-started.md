@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Rust 1.85 or later.
+- Rust 1.88 or later.
 - On Linux, GPUI needs `libxkbcommon-dev`, `libxkbcommon-x11-dev`, `libfontconfig-dev` and a Vulkan driver
   (`libvulkan1` or `mesa-vulkan-drivers`).
 - An Inertia v3 backend. Nothing changes on the server: the first visit is an Inertia visit too
@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-inertia-gpui = { git = "https://github.com/YannBirba/inertia-gpui", features = ["gpui"] }
+inertia-gpui = { version = "0.3", features = ["gpui"] }
 gpui = "0.2.2"
 serde_json = "1"
 ```
@@ -22,12 +22,13 @@ serde_json = "1"
 | `reqwest` | yes | The HTTP transport (reqwest + rustls, on its own Tokio runtime) |
 | `websocket` | yes | The WebSocket connector for live props (tokio-tungstenite + rustls) |
 | `gpui` | no | The GPUI adapter: `InertiaApp`, `PageRegistry`, `Navigator`, `Poll` |
-| `keyring` | no | `EncryptedFile::with_keyring`: the cookie file's key in the OS secure storage |
+| `keyring` | no | `EncryptedFile::with_keyring`: the key of the cookie and history files in the OS secure storage |
 
 > **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`
-> releases. If you hit `cannot find value ENOATTR`, copy the repository's
-> [`vendor/xattr`](https://github.com/YannBirba/inertia-gpui/tree/main/vendor/xattr) and add
-> `[patch.crates-io] xattr = { path = "vendor/xattr" }` to your workspace.
+> releases (0.2.190 dropped `ENOATTR` on Linux). If you hit `cannot find value ENOATTR`, copy the repository's
+> [`vendor/xattr`](https://github.com/YannBirba/inertia-gpui/tree/main/vendor/xattr) (a one-line fix) and
+> add `[patch.crates-io] xattr = { path = "vendor/xattr" }` to your workspace. Pinning
+> `libc` to 0.2.189 also works, unless another dependency needs a newer one.
 
 ## One view per component
 

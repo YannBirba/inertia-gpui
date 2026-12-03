@@ -83,6 +83,7 @@ impl RealtimeConfig {
 
 /// Why a WebSocket couldn't be opened.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum RealtimeError {
     /// The server couldn't be reached or refused the handshake.
     #[error("could not connect: {0}")]
@@ -108,6 +109,7 @@ pub trait Connector: Send + Sync + 'static {
 
 /// What happens on the realtime connection.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum RealtimeEvent {
     /// Connected (again): channels are being subscribed.
     Connected {

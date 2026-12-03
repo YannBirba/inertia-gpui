@@ -1,8 +1,8 @@
 [package]
 name = "inertia-gpui"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "A native Rust client for the Inertia.js v3 protocol, with a GPUI adapter"
 license = "MIT"
 repository = "https://github.com/YannBirba/inertia-gpui"
@@ -10,9 +10,13 @@ documentation = "https://yannbirba.github.io/inertia-gpui/"
 readme = "README.md"
 keywords = ["inertia", "gpui", "laravel", "native", "desktop"]
 categories = ["gui", "web-programming::http-client"]
+include = ["src/**/*", "tests/**/*", "README.md", "CHANGELOG.md", "LICENSE", "SECURITY.md"]
 
 [package.metadata.docs.rs]
-all-features = true
+# Not `gpui`: GPUI 0.2.2 pulls `xattr` 0.2.3, which doesn't build with libc
+# 0.2.190+ (see the README). The full API, GPUI adapter included, is on
+# GitHub Pages.
+features = ["reqwest", "websocket", "keyring"]
 
 [features]
 default = ["reqwest", "websocket"]

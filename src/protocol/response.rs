@@ -69,13 +69,13 @@ pub fn classify(response: HttpResponse) -> Classified {
         }
     }
 
-    if matches!(status, 301 | 302 | 303 | 307 | 308) {
-        if let Some(location) = response.header("location") {
-            return Classified::Redirect {
-                status,
-                location: location.to_owned(),
-            };
-        }
+    if matches!(status, 301 | 302 | 303 | 307 | 308)
+        && let Some(location) = response.header("location")
+    {
+        return Classified::Redirect {
+            status,
+            location: location.to_owned(),
+        };
     }
 
     if response.header(headers::INERTIA).is_some() {

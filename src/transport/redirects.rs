@@ -28,6 +28,7 @@ impl Default for RedirectPolicy {
 
 /// Why a redirect wasn't followed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum RedirectError {
     /// The `Location` header isn't a valid URL.
     #[error("invalid redirect location `{0}`")]
