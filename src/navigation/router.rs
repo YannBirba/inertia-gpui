@@ -13,7 +13,9 @@ use futures::future::{AbortHandle, Abortable};
 use url::Url;
 
 use super::history::History;
-use super::visit::{PageUpdate, ScrollMergeIntent, VisitError, VisitOptions, VisitOutcome};
+use super::visit::{
+    OptimisticFn, PageUpdate, ScrollMergeIntent, VisitError, VisitOptions, VisitOutcome,
+};
 use crate::forms::Errors;
 use crate::props::deferred;
 use crate::props::merge::{self, MergeContext};
@@ -110,6 +112,59 @@ struct State {
     navigation: u64,
     in_flight: Option<AbortHandle>,
     prefetched: HashMap<String, (Page, Instant)>,
+    /// Optimistic updates of visits in flight, oldest first. `page` stays
+    /// the server's (confirmed) page; these are applied on top when it's read.
+    optimistic: Vec<Optimistic>,
+    next_optimistic: u64,
+}
+
+/// An optimistic update, applied to the page it was made on.
+struct Optimistic {
+    id: u64,
+    component: String,
+    url: String,
+    update: OptimisticFn,
+}
+
+impl State {
+    /// The page as shown: the confirmed page with the optimistic updates
+    /// that apply to it.
+    fn displayed(&self) -> Option<Page> {
+        self.page.clone().map(|page| self.with_optimistic(page))
+    }
+
+    fn with_optimistic(&self, mut page: Page) -> Page {
+        for pending in &self.optimistic {
+            if pending.component != page.component
+                || strip_fragment(&pending.url) != strip_fragment(&page.url)
+            {
+                continue;
+            }
+            if let serde_json::Value::Object(props) = (pending.update)(&page.props) {
+                page.props.extend(props);
+            }
+        }
+        page
+    }
+
+    fn drop_optimistic(&mut self, id: u64) {
+        self.optimistic.retain(|pending| pending.id != id);
+    }
+}
+
+/// Drops a visit's optimistic update when the visit ends, however it ends
+/// (including a dropped future).
+struct OptimisticGuard {
+    inner: Arc<Inner>,
+    id: Option<u64>,
+}
+
+impl Drop for OptimisticGuard {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            lock(&self.inner).drop_optimistic(id);
+        }
+    }
 }
 
 /// The page a visit started from, to detect stale background responses.
@@ -158,14 +213,33 @@ impl Client {
         &self.inner.cookies
     }
 
-    /// The current page.
+    /// The current page, with the optimistic updates of visits in flight
+    /// (see [`VisitOptions::optimistic`]).
     pub fn page(&self) -> Option<Page> {
+        self.lock().displayed()
+    }
+
+    /// Read the current page without cloning it (unless optimistic updates
+    /// are pending).
+    pub fn with_page<R>(&self, read: impl FnOnce(Option<&Page>) -> R) -> R {
+        let state = self.lock();
+        if state.optimistic.is_empty() {
+            read(state.page.as_ref())
+        } else {
+            let page = state.displayed();
+            drop(state);
+            read(page.as_ref())
+        }
+    }
+
+    /// The current page as the server last sent it, without optimistic updates.
+    pub fn confirmed_page(&self) -> Option<Page> {
         self.lock().page.clone()
     }
 
-    /// Read the current page without cloning it.
-    pub fn with_page<R>(&self, read: impl FnOnce(Option<&Page>) -> R) -> R {
-        read(self.lock().page.as_ref())
+    /// Whether optimistic updates are waiting for their visits.
+    pub fn has_optimistic_updates(&self) -> bool {
+        !self.lock().optimistic.is_empty()
     }
 
     /// The version the client announces.
@@ -209,14 +283,34 @@ impl Client {
         let inner = self.inner.clone();
         let target = self.resolve(url);
 
-        let (navigation, origin, abort) = {
+        let (navigation, origin, abort, optimistic) = {
             let mut state = self.lock();
             let origin = Origin {
                 component: state.page.as_ref().map(|page| page.component.clone()),
                 url: state.page.as_ref().map(|page| page.url.clone()),
             };
+            // Registered now, so the update shows before the first poll.
+            let shown = state
+                .page
+                .as_ref()
+                .map(|page| (page.component.clone(), page.url.clone()));
+            let optimistic = match (&options.optimistic, shown) {
+                (Some(update), Some((component, url))) => {
+                    state.next_optimistic += 1;
+                    let id = state.next_optimistic;
+                    let pending = Optimistic {
+                        id,
+                        component,
+                        url,
+                        update: update.clone(),
+                    };
+                    state.optimistic.push(pending);
+                    Some(id)
+                }
+                _ => None,
+            };
             if options.is_async {
-                (state.navigation, origin, None)
+                (state.navigation, origin, None, optimistic)
             } else {
                 state.navigation += 1;
                 if let Some(previous) = state.in_flight.take() {
@@ -224,13 +318,18 @@ impl Client {
                 }
                 let (handle, registration) = AbortHandle::new_pair();
                 state.in_flight = Some(handle);
-                (state.navigation, origin, Some(registration))
+                (state.navigation, origin, Some(registration), optimistic)
             }
+        };
+        let guard = OptimisticGuard {
+            inner: inner.clone(),
+            id: optimistic,
         };
 
         async move {
+            let _guard = guard;
             let target = target?;
-            let run = run(inner, target, options, navigation, origin);
+            let run = run(inner, target, options, navigation, origin, optimistic);
             match abort {
                 Some(registration) => Abortable::new(run, registration)
                     .await
@@ -354,6 +453,7 @@ impl Client {
             handle.abort();
         }
         state.page = Some(page.clone());
+        let page = state.with_optimistic(page);
 
         Some(PageUpdate {
             component_changed: previous_component.as_deref() != Some(page.component.as_str()),
@@ -398,6 +498,7 @@ impl Client {
         state.page = None;
         state.history.reset();
         state.prefetched.clear();
+        state.optimistic.clear();
     }
 
     /// Send a plain (non-Inertia) request to the backend, with the session's
@@ -537,6 +638,7 @@ async fn run(
     options: VisitOptions,
     navigation: u64,
     origin: Origin,
+    optimistic: Option<u64>,
 ) -> Result<VisitOutcome, VisitError> {
     if !inner
         .config
@@ -585,7 +687,7 @@ async fn run(
     };
 
     apply(
-        &inner, page, status, &options, &requested, navigation, &origin,
+        &inner, page, status, &options, &requested, navigation, &origin, optimistic,
     )
 }
 
@@ -828,6 +930,7 @@ fn build_request(
 }
 
 /// Install a received page: merge props, update history, compute the outcome.
+#[allow(clippy::too_many_arguments)]
 fn apply(
     inner: &Inner,
     mut page: Page,
@@ -836,8 +939,14 @@ fn apply(
     requested: &Url,
     navigation: u64,
     origin: &Origin,
+    optimistic: Option<u64>,
 ) -> Result<VisitOutcome, VisitError> {
     let mut state = lock(inner);
+    // The server answered: this visit's optimistic update is over, whatever
+    // happens to the response.
+    if let Some(id) = optimistic {
+        state.drop_optimistic(id);
+    }
 
     if options.is_async {
         if !should_set_page(origin, &page, state.page.as_ref()) {
@@ -906,6 +1015,8 @@ fn apply(
     }
     state.prefetched.remove(&cache_key(requested));
     state.page = Some(page.clone());
+    // Updates of other visits still in flight stay on top.
+    let page = state.with_optimistic(page);
 
     let cleared_history = page.clear_history;
     Ok(VisitOutcome::Page(Box::new(PageUpdate {

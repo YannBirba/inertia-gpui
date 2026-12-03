@@ -97,6 +97,17 @@ cx.spawn(async move |this, cx| {
 Files go through `form.set_file("avatar", FilePart::read(path)?)`. A form with files is sent as
 `multipart/form-data`, with upload progress.
 
+To show the result before the server answers, add an optimistic update. It's rolled back if the visit
+fails, and replaced by the server's props when it succeeds:
+
+```rust
+let options = self.form.start(Method::Post).optimistic(|props| {
+    let mut todos = props["todos"].as_array().cloned().unwrap_or_default();
+    todos.push(json!({ "title": "Write the docs" }));
+    json!({ "todos": todos })
+});
+```
+
 ### Live props
 
 Props declared live on the server (`inertia::live(...)` with channel listeners) refresh when their broadcast
