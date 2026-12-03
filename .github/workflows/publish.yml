@@ -1,13 +1,15 @@
 name: Publish
 
-# Publishes the crate to crates.io from a release tag. Run by hand (Actions →
-# Publish → Run workflow) with the tag to publish.
+# Publishes the crate to crates.io when a release tag (v*) is pushed, or by
+# hand (Actions → Publish → Run workflow) with the tag to publish.
 #
 # Needs the repository secret CARGO_REGISTRY_TOKEN: a crates.io token with the
 # publish-new and publish-update scopes, limited to the inertia-gpui crate.
 # Once the crate exists, crates.io's trusted publishing can replace the token.
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -27,11 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
       - uses: dtolnay/rust-toolchain@stable
       - name: The tag matches the crate's version
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           version=$(cargo metadata --no-deps --format-version 1 \
             | jq -r '.packages[] | select(.name == "inertia-gpui") | .version')
