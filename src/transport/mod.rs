@@ -24,7 +24,7 @@ use futures::future::BoxFuture;
 use url::Url;
 
 #[cfg(feature = "reqwest")]
-pub use client::ReqwestTransport;
+pub use client::{DEFAULT_MAX_RESPONSE_SIZE, ReqwestTransport};
 pub use cookies::CookieJar;
 pub use redirects::RedirectPolicy;
 pub use storage::{EncryptedFile, Storage};

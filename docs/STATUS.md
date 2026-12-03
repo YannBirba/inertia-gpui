@@ -75,7 +75,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | GPUI tests | ✅ 13 tests + 3 end-to-end tests of the kitchen sink |
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
-| Security tests | 🟡 redirects to other origins, `Secure` cookies, CSRF scoped to the backend's origin. No dedicated audit |
+| Security tests | ✅ other origins (visits, prefetch, redirects), `Secure` cookies, CSRF scoped to the backend's origin, page URLs, response size, encrypted storage. Audit: [SECURITY-AUDIT.md](SECURITY-AUDIT.md); `cargo audit` in CI |
 | Public docs | ✅ Guide (mdBook) + API reference on GitHub Pages (`docs/book`, `.github/workflows/pages.yml`) |
 | Full example | ✅ The kitchen sink (`examples/laravel-rust-desktop`), with the backend embedded |
 | Downloadable binaries | 🟡 `.github/workflows/release.yml` builds Linux, macOS and Windows on `v*` tags. Not signed |

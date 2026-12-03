@@ -46,6 +46,14 @@ authorization) refuses other origins, so the session never leaks.
 Certificates are always verified (rustls). The client warns when it connects to a non-local backend over
 plain HTTP.
 
+## Limits
+
+Requests time out after 30 seconds. Responses larger than 32 MiB are refused
+(`ReqwestTransport::max_response_size` changes it), so a misbehaving server can't exhaust the memory.
+
+The full review, threat model included, is in
+[SECURITY-AUDIT.md](https://github.com/YannBirba/inertia-gpui/blob/main/docs/SECURITY-AUDIT.md).
+
 ## History
 
 By default the history lives in memory only. To keep it between launches, like a browser tab, attach a
