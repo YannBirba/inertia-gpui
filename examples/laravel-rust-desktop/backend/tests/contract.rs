@@ -3,24 +3,34 @@
 
 use std::net::SocketAddr;
 
+use futures::StreamExt;
+use futures::channel::mpsc::UnboundedReceiver;
 use futures::executor::block_on;
 use inertia_gpui::navigation::VersionPolicy;
 use inertia_gpui::realtime::LiveSubscriptions;
+use inertia_gpui::realtime::{Realtime, RealtimeConfig, RealtimeEvent, TungsteniteConnector};
 use inertia_gpui::transport::ReqwestTransport;
 use inertia_gpui::{
     Client, ClientConfig, FilePart, PageUpdate, VisitError, VisitOptions, VisitOutcome,
 };
+use inertia_gpui_demo_backend::{APP_KEY, Broadcaster};
 use serde_json::json;
 
 /// Start the demo backend on a free port, in its own runtime.
 fn server() -> SocketAddr {
+    server_with(Broadcaster::default())
+}
+
+fn server_with(broadcaster: Broadcaster) -> SocketAddr {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async move {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             sender.send(listener.local_addr().unwrap()).unwrap();
-            inertia_gpui_demo_backend::serve(listener).await.unwrap();
+            inertia_gpui_demo_backend::serve_with(listener, broadcaster)
+                .await
+                .unwrap();
         });
     });
     receiver.recv().unwrap()
@@ -288,4 +298,115 @@ fn a_strict_client_refuses_another_server_version() {
     assert!(
         matches!(error, VisitError::VersionMismatch { ref server, .. } if server == inertia_gpui_demo_backend::VERSION)
     );
+}
+
+fn next_event(events: &mut UnboundedReceiver<RealtimeEvent>) -> RealtimeEvent {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    runtime
+        .block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(10), events.next()).await
+        })
+        .expect("timed out waiting for a realtime event")
+        .expect("the realtime driver stopped")
+}
+
+fn sign_in(client: &Client) {
+    visit(client, "/login", VisitOptions::get());
+    visit(
+        client,
+        "/login",
+        VisitOptions::post(json!({ "email": "ada@example.test" })),
+    );
+}
+
+fn listen(addr: SocketAddr, client: &Client) -> (Realtime, UnboundedReceiver<RealtimeEvent>) {
+    let config = RealtimeConfig::reverb(&format!("ws://{addr}"), APP_KEY).unwrap();
+    let (realtime, events, driver) =
+        Realtime::new(config, client.clone(), TungsteniteConnector::new().unwrap());
+    std::thread::spawn(move || block_on(driver));
+    (realtime, events)
+}
+
+#[test]
+fn live_props_are_pushed_over_a_real_websocket() {
+    let addr = server_with(Broadcaster::default());
+    let base = format!("http://{addr}");
+    let client = Client::connect(&base).unwrap();
+    sign_in(&client);
+
+    let live = visit(&client, "/live", VisitOptions::get());
+    assert_eq!(live.page.props["order"]["status"], "pending");
+    let mut plan = LiveSubscriptions::for_page(&live.page);
+
+    let (realtime, mut events) = listen(addr, &client);
+    realtime.follow_plan(&plan);
+    assert!(matches!(
+        next_event(&mut events),
+        RealtimeEvent::Connected { .. }
+    ));
+    assert_eq!(
+        next_event(&mut events),
+        RealtimeEvent::Subscribed {
+            channel: "private-orders.1".into()
+        },
+        "authorized by /broadcasting/auth with the session"
+    );
+
+    // Someone else ships the order.
+    let other = Client::connect(&base).unwrap();
+    sign_in(&other);
+    visit(&other, "/live", VisitOptions::get());
+    visit(&other, "/orders/1/ship", VisitOptions::post(json!({})));
+
+    let RealtimeEvent::Broadcast(event) = next_event(&mut events) else {
+        panic!("expected a broadcast");
+    };
+    assert_eq!(event.event, "App\\Events\\OrderUpdated");
+    assert_eq!(event.data["status"], "shipped");
+
+    let options = plan
+        .on_event(&event.channel, &event.event, std::time::Instant::now())
+        .expect("the live prop listens for it");
+    let reloaded = page(block_on(client.reload(options)));
+    assert_eq!(reloaded.page.component, "Live");
+    assert_eq!(reloaded.page.props["order"]["status"], "shipped");
+}
+
+#[test]
+fn guests_cannot_listen_to_private_channels() {
+    let addr = server_with(Broadcaster::default());
+    let client = Client::connect(&format!("http://{addr}")).unwrap();
+    let live = visit(&client, "/live", VisitOptions::get());
+
+    let (realtime, mut events) = listen(addr, &client);
+    realtime.follow(&live.page);
+    assert!(matches!(
+        next_event(&mut events),
+        RealtimeEvent::Connected { .. }
+    ));
+    assert_eq!(
+        next_event(&mut events),
+        RealtimeEvent::SubscriptionFailed {
+            channel: "private-orders.1".into(),
+            error: "authorization refused (HTTP 403)".into()
+        }
+    );
+}
+
+#[test]
+fn a_wrong_application_key_stops_the_connection() {
+    let addr = server();
+    let client = Client::connect(&format!("http://{addr}")).unwrap();
+    let config = RealtimeConfig::reverb(&format!("ws://{addr}"), "wrong").unwrap();
+    let (_realtime, mut events, driver) =
+        Realtime::new(config, client, TungsteniteConnector::new().unwrap());
+    std::thread::spawn(move || block_on(driver));
+
+    assert!(matches!(
+        next_event(&mut events),
+        RealtimeEvent::Closed { .. }
+    ));
 }

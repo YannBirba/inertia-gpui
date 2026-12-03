@@ -378,9 +378,30 @@ impl Render for Login {
 
 // ---------------------------------------------------------------- Live props
 
+/// The order is a live prop: when anyone ships it, the backend broadcasts
+/// `OrderUpdated` on `private-orders.1` and `InertiaApp` reloads `order`.
 pub struct Live {
-    page: Page,
+    pub page: Page,
     inertia: Navigator,
+}
+
+impl Live {
+    /// The order's status.
+    pub fn status(&self) -> Option<&str> {
+        self.page.get("order.status").and_then(Value::as_str)
+    }
+
+    /// Ship the order (it broadcasts to every listener, this window included).
+    pub fn ship(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.inertia
+            .submit(
+                "/orders/1/ship",
+                VisitOptions::post(json!({})).preserve_state(),
+                window,
+                cx,
+            )
+            .detach();
+    }
 }
 
 impl InertiaPage for Live {
@@ -398,29 +419,34 @@ impl InertiaPage for Live {
 }
 
 impl Render for Live {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let plan = LiveSubscriptions::for_page(&self.page);
-        let nav = self.inertia.clone();
+        let signed_in = self
+            .page
+            .get("auth.user")
+            .is_some_and(|user| !user.is_null());
+        let this = cx.entity().downgrade();
         page_shell()
             .child(title("Live props"))
-            .child(format!(
-                "Order: {}",
-                self.page
-                    .get("order.status")
-                    .cloned()
-                    .unwrap_or(Value::Null)
-            ))
+            .child(format!("Order #1: {}", self.status().unwrap_or("unknown")))
             .children(plan.subscriptions().map(|sub| {
-                format!(
-                    "Would subscribe to {} for {}",
+                div().text_color(rgb(MUTED)).child(format!(
+                    "Listening to {} for {}",
                     sub.channel,
                     sub.events.join(", ")
-                )
+                ))
             }))
-            .child(button("refresh", "Refresh order", move |_, window, cx| {
-                nav.reload(VisitOptions::get().only(["order"]), window, cx)
-                    .detach()
+            .when(!signed_in, |el| {
+                el.child(error_text(Some(
+                    "Log in to receive live updates: the channel is private.",
+                )))
+            })
+            .child(button("ship", "Ship the order", move |_, window, cx| {
+                let _ = this.update(cx, |page, cx| page.ship(window, cx));
             }))
+            .child(div().text_color(rgb(MUTED)).child(
+                "Run a second copy of the app and ship from there: this window updates by itself.",
+            ))
     }
 }
 

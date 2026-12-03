@@ -400,6 +400,60 @@ impl Client {
         state.prefetched.clear();
     }
 
+    /// Send a plain (non-Inertia) request to the backend, with the session's
+    /// cookies and, on mutations, its CSRF token: broadcasting
+    /// authorization, JSON endpoints, downloads...
+    ///
+    /// Only the backend's origin is allowed (the session must not leak);
+    /// redirects are returned as-is.
+    pub fn request(
+        &self,
+        method: Method,
+        url: &str,
+        body: Option<Body>,
+        extra_headers: Vec<(String, String)>,
+    ) -> impl Future<Output = Result<crate::transport::HttpResponse, VisitError>> + Send + use<>
+    {
+        let inner = self.inner.clone();
+        let target = self.resolve(url);
+
+        async move {
+            let url = target?;
+            if url.origin() != inner.config.base_url.origin() {
+                return Err(VisitError::ForeignOrigin(url));
+            }
+
+            let mut list: Vec<(String, String)> = inner.config.headers.clone();
+            let mut set = |name: &str, value: String| {
+                list.retain(|(key, _)| !key.eq_ignore_ascii_case(name));
+                list.push((name.to_owned(), value));
+            };
+            set("accept", "application/json".into());
+            set(headers::X_REQUESTED_WITH, "XMLHttpRequest".into());
+            for (name, value) in extra_headers {
+                set(&name, value);
+            }
+            if method.is_mutation() {
+                if let Some(token) = inner.cookies.get(&url, &inner.config.xsrf_cookie) {
+                    set(&inner.config.xsrf_header, token);
+                }
+            }
+            if let Some(cookie) = inner.cookies.header_for(&url) {
+                set("cookie", cookie);
+            }
+
+            let request = HttpRequest {
+                method,
+                url: url.clone(),
+                headers: list,
+                body,
+            };
+            let response = inner.transport.send(request, None).await?;
+            inner.cookies.store(&url, response.headers("set-cookie"));
+            Ok(response)
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         lock(&self.inner)
     }

@@ -6,10 +6,13 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
+use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
+use inertia_gpui::realtime::{Connector, RealtimeError, Socket};
 use inertia_gpui::transport::{HttpRequest, HttpResponse, ProgressFn, Transport, TransportError};
 use serde_json::Value;
+use url::Url;
 
 type Responder = Box<dyn FnOnce(&HttpRequest) -> Reply + Send>;
 
@@ -130,5 +133,48 @@ pub fn conflict(header: &str, value: &str) -> HttpResponse {
         status: 409,
         headers: vec![(header.into(), value.into())],
         body: Vec::new(),
+    }
+}
+
+/// The server side of a scripted socket.
+pub struct Server {
+    pub to_client: UnboundedSender<String>,
+    pub from_client: UnboundedReceiver<String>,
+}
+
+impl Server {
+    pub fn send(&self, frame: Value) {
+        self.to_client.unbounded_send(frame.to_string()).unwrap();
+    }
+
+    /// The next frame the client sent, if any is waiting.
+    pub fn try_receive(&mut self) -> Option<Value> {
+        let frame = self.from_client.try_recv().ok()?;
+        Some(serde_json::from_str(&frame).unwrap())
+    }
+}
+
+/// Hands each connection to the test.
+pub struct Scripted {
+    pub servers: UnboundedSender<Server>,
+}
+
+impl Connector for Scripted {
+    fn connect(&self, _: &Url) -> BoxFuture<'static, Result<Socket, RealtimeError>> {
+        let (to_client, incoming) = mpsc::unbounded();
+        let (outgoing, from_client) = mpsc::unbounded();
+        let _ = self.servers.unbounded_send(Server {
+            to_client,
+            from_client,
+        });
+        futures::future::ready(Ok(Socket { outgoing, incoming })).boxed()
+    }
+}
+
+impl Scripted {
+    /// A connector, and the connections it opens.
+    pub fn new() -> (Self, UnboundedReceiver<Server>) {
+        let (servers, connections) = mpsc::unbounded();
+        (Self { servers }, connections)
     }
 }

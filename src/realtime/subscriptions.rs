@@ -77,12 +77,29 @@ impl LiveSubscriptions {
         self.subscriptions.is_empty()
     }
 
+    /// The plan for a new version of the page (a partial reload, another
+    /// page), keeping the throttling state of props that are still live.
+    pub fn refresh(&mut self, page: &Page) {
+        let mut next = Self::for_page(page);
+        next.last_refresh = std::mem::take(&mut self.last_refresh)
+            .into_iter()
+            .filter(|(prop, _)| page.metadata.live_props.contains_key(prop))
+            .collect();
+        *self = next;
+    }
+
     /// Handle a broadcast event: returns the partial reload to run, if any
     /// prop listens for it and isn't throttled.
+    ///
+    /// Laravel broadcasts events under their class name
+    /// (`App\Events\OrderUpdated`) unless they define `broadcastAs`; a
+    /// listener for `OrderUpdated` matches both.
     pub fn on_event(&mut self, channel: &str, event: &str, now: Instant) -> Option<VisitOptions> {
+        let short = event.rsplit(['\\', '.']).next().unwrap_or(event);
         let props: Vec<String> = self
             .routes
-            .get(&(channel.to_owned(), event.to_owned()))?
+            .get(&(channel.to_owned(), event.to_owned()))
+            .or_else(|| self.routes.get(&(channel.to_owned(), short.to_owned())))?
             .iter()
             .filter(|prop| {
                 let throttle = self.throttles.get(*prop).copied().unwrap_or_default();
@@ -165,5 +182,26 @@ mod tests {
             plan.on_event("private-orders.1", "Unknown", start)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn matches_laravel_class_names_and_keeps_throttles() {
+        let mut plan = LiveSubscriptions::for_page(&page());
+        let start = Instant::now();
+
+        let visit = plan
+            .on_event("private-orders.1", "App\\Events\\OrderUpdated", start)
+            .unwrap();
+        assert_eq!(visit.only, ["order", "stats"]);
+
+        plan.refresh(&page());
+        let visit = plan
+            .on_event(
+                "private-orders.1",
+                "OrderUpdated",
+                start + Duration::from_millis(10),
+            )
+            .unwrap();
+        assert_eq!(visit.only, ["stats"]);
     }
 }

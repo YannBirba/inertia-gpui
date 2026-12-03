@@ -14,18 +14,24 @@
 //! | `GET /dashboard` | Deferred props |
 //! | `GET /profile` | Shared props |
 //! | `GET /live` | Live props |
+//! | `POST /orders/1/ship` | Updates the order, broadcasts `OrderUpdated` |
+//! | `GET /app/{key}` | Pusher-protocol WebSocket (a stand-in for Reverb) |
+//! | `POST /broadcasting/auth` | Private/presence channel authorization |
 //! | `GET/POST /login`, `POST /logout` | Session, `clearHistory` |
 //! | `POST /documents` | Multipart uploads |
 //! | `GET /away` | External location |
 //!
 //! The CSRF middleware is a stand-in that mimics Laravel's `VerifyCsrfToken`
 //! (an `XSRF-TOKEN` cookie, checked against `X-XSRF-TOKEN` on mutations),
-//! since `inertia-laravel-rust` doesn't ship one.
+//! since `inertia-laravel-rust` doesn't ship one. Likewise, [`broadcast`] is
+//! a small Pusher-compatible server standing in for Laravel Reverb.
+
+pub mod broadcast;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Multipart, Path, Request, State};
+use axum::extract::{FromRef, Multipart, Path, Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -36,6 +42,8 @@ use inertia::{Config, Inertia, LiveChannel, LiveListener, ValidationErrors, prop
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tower_sessions::{MemoryStore, Session, SessionManagerLayer};
+
+pub use broadcast::{APP_KEY, Broadcaster};
 
 /// The asset version the backend announces.
 pub const VERSION: &str = "demo-1";
@@ -65,15 +73,34 @@ struct LoginInput {
     email: String,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct AppState {
     users: Arc<Mutex<Vec<User>>>,
     next_id: Arc<AtomicU64>,
+    order_status: Arc<Mutex<String>>,
+    broadcaster: Broadcaster,
+}
+
+impl FromRef<AppState> for Broadcaster {
+    fn from_ref(state: &AppState) -> Self {
+        state.broadcaster.clone()
+    }
 }
 
 /// The demo application.
 pub fn app() -> Router {
-    let state = AppState::default();
+    app_with(Broadcaster::default())
+}
+
+/// The demo application, broadcasting through `broadcaster` (to trigger
+/// events from tests).
+pub fn app_with(broadcaster: Broadcaster) -> Router {
+    let state = AppState {
+        users: Arc::default(),
+        next_id: Arc::default(),
+        order_status: Arc::new(Mutex::new("pending".into())),
+        broadcaster,
+    };
     {
         let mut users = state.users.lock().unwrap();
         users.push(User {
@@ -100,6 +127,9 @@ pub fn app() -> Router {
         .route("/dashboard", get(dashboard))
         .route("/profile", get(profile))
         .route("/live", get(live))
+        .route("/orders/1/ship", post(ship_order))
+        .route("/broadcasting/auth", post(broadcast::authorize))
+        .route("/app/{key}", get(broadcast::socket))
         .route("/login", get(login_form).post(login))
         .route("/logout", post(logout))
         .route("/documents", get(documents).post(upload))
@@ -113,7 +143,15 @@ pub fn app() -> Router {
 
 /// Serve the demo application.
 pub async fn serve(listener: tokio::net::TcpListener) -> std::io::Result<()> {
-    axum::serve(listener, app()).await
+    serve_with(listener, Broadcaster::default()).await
+}
+
+/// Serve the demo application, broadcasting through `broadcaster`.
+pub async fn serve_with(
+    listener: tokio::net::TcpListener,
+    broadcaster: Broadcaster,
+) -> std::io::Result<()> {
+    axum::serve(listener, app_with(broadcaster)).await
 }
 
 async fn share_auth(inertia: Inertia, session: Session, request: Request, next: Next) -> Response {
@@ -274,16 +312,38 @@ async fn profile(inertia: Inertia) -> inertia::Response {
     inertia.render("Profile", ())
 }
 
-async fn live(inertia: Inertia) -> inertia::Response {
+async fn live(inertia: Inertia, State(state): State<AppState>) -> inertia::Response {
+    let status = state.order_status.lock().unwrap().clone();
     inertia.render(
         "Live",
         props! {
             "order" => inertia::live(
-                json!({ "id": 1, "status": "pending" }),
+                json!({ "id": 1, "status": status }),
                 [LiveListener::new(LiveChannel::private("orders.1"), ["OrderUpdated"])],
             ),
         },
     )
+}
+
+/// Ship the order and tell every listener, like a Laravel event
+/// implementing `ShouldBroadcast` would.
+async fn ship_order(inertia: Inertia, State(state): State<AppState>) -> Response {
+    let status = {
+        let mut status = state.order_status.lock().unwrap();
+        *status = if *status == "pending" {
+            "shipped"
+        } else {
+            "delivered"
+        }
+        .into();
+        status.clone()
+    };
+    state.broadcaster.broadcast(
+        "private-orders.1",
+        "App\\Events\\OrderUpdated",
+        json!({ "id": 1, "status": status }),
+    );
+    inertia.back().into_response()
 }
 
 async fn login_form(inertia: Inertia) -> inertia::Response {

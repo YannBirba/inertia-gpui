@@ -362,3 +362,81 @@ fn polling_reloads_until_the_page_changes(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(mock.request_count(), 3, "polling stops with the page");
 }
+
+fn live_users_page(users: Value) -> Value {
+    json!({
+        "component": "Users/Index", "props": { "errors": {}, "users": users }, "url": "/users", "version": "1",
+        "liveProps": { "users": {
+            "listeners": [{ "channel": { "name": "users", "type": "public" }, "events": ["UserCreated"] }],
+        }},
+    })
+}
+
+#[gpui::test]
+fn live_props_reload_on_broadcast_events(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let mock = Mock::new();
+    mock.reply(page(live_users_page(json!([{ "id": 1 }]))));
+    let (app, cx) = setup(cx, &mock);
+    visit(&app, cx, "/users", VisitOptions::get());
+
+    let realtime_events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = realtime_events.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&app, move |_, event: &InertiaEvent, _| {
+            if let InertiaEvent::Realtime(event) = event {
+                seen.borrow_mut().push(event.clone());
+            }
+        })
+        .detach()
+    });
+
+    let (connector, mut connections) = Scripted::new();
+    app.update_in(cx, |app, window, cx| {
+        app.connect_realtime(
+            inertia_gpui::realtime::RealtimeConfig::reverb("ws://ws.test", "key").unwrap(),
+            connector,
+            window,
+            cx,
+        )
+    });
+    cx.run_until_parked();
+
+    let mut server = connections.try_recv().expect("a connection");
+    server.send(
+        json!({ "event": "pusher:connection_established", "data": "{\"socket_id\":\"1.1\"}" }),
+    );
+    cx.run_until_parked();
+    assert_eq!(
+        server.try_receive(),
+        Some(json!({ "event": "pusher:subscribe", "data": { "channel": "users" } }))
+    );
+
+    // An event reloads the live prop in the background.
+    mock.reply(page(live_users_page(json!([{ "id": 1 }, { "id": 2 }]))));
+    server.send(json!({ "event": "UserCreated", "channel": "users", "data": "{\"id\":2}" }));
+    cx.run_until_parked();
+
+    let reload = mock.request(1);
+    assert_eq!(reload.header("x-inertia-partial-data"), Some("users"));
+    assert_eq!(
+        reload.header("x-inertia-partial-component"),
+        Some("Users/Index")
+    );
+    let view = users_view(&app, cx);
+    view.read_with(cx, |view, _| assert_eq!(view.users.len(), 2));
+    assert!(matches!(
+        realtime_events.borrow().last(),
+        Some(inertia_gpui::realtime::RealtimeEvent::Broadcast(event)) if event.event == "UserCreated"
+    ));
+
+    // A page without live props leaves the channel.
+    mock.reply(page(
+        json!({ "component": "Users/Show", "props": {}, "url": "/users/1", "version": "1" }),
+    ));
+    visit(&app, cx, "/users/1", VisitOptions::get());
+    assert_eq!(
+        server.try_receive(),
+        Some(json!({ "event": "pusher:unsubscribe", "data": { "channel": "users" } }))
+    );
+}

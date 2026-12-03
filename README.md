@@ -96,6 +96,24 @@ cx.spawn(async move |this, cx| {
 Files go through `form.set_file("avatar", FilePart::read(path)?)`. A form with files is sent as
 `multipart/form-data`, with upload progress.
 
+### Live props
+
+Props declared live on the server (`inertia::live(...)` with channel listeners) refresh when their broadcast
+event arrives. Connect the app to your Reverb (or any Pusher-compatible) server once:
+
+```rust
+app.update(cx, |app, cx| app.connect_reverb("wss://ws.example.com", "REVERB_APP_KEY", window, cx))
+    .expect("a valid Reverb URL");
+```
+
+From then on, `InertiaApp` listens to the channels of each page's live props and reloads the props an event
+refreshes, in the background and throttled. Private and presence channels are authorized through your
+backend's `/broadcasting/auth` with the session's cookies and CSRF token, like Laravel Echo does. Every
+realtime event (broadcasts, refused channels, reconnections) is also published as `InertiaEvent::Realtime`.
+
+Without GPUI, `realtime::Realtime` gives you the same connection as a handle, a stream of events and a driver
+future to spawn on any executor.
+
 ### Without GPUI
 
 The client knows nothing about GPUI. Without the `gpui` feature you get the protocol client alone, and you
@@ -117,7 +135,7 @@ if let VisitOutcome::Page(update) = client.visit("/users", VisitOptions::get()).
 | `props` | Merge engine (merge, prepend, deep merge, match on, once props), deferred props | no |
 | `navigation` | `Client`: visits, history, cancellation, stale responses, prefetch, infinite scroll | no |
 | `forms` | `Form`, `Errors` | no |
-| `realtime` | Subscriptions derived from live props (no WebSocket client yet) | no |
+| `realtime` | Live props: Pusher protocol (Reverb), channel authorization, reconnection, WebSocket connector | no |
 | `gpui` | `PageRegistry`, `InertiaApp`, `Navigator`, `Poll` | yes |
 
 The prop merge rules are ported from the official JavaScript client, so a partial reload merges the same way
@@ -136,6 +154,8 @@ natively as in a browser.
   opened automatically.
 - **History**: kept in memory only. Going back restores the snapshot without a request. `clearHistory`
   empties it. Nothing is written to disk, so `encryptHistory` pages never leave memory.
+- **Features**: `reqwest` (HTTP transport) and `websocket` (realtime connector) are on by default; `gpui`
+  adds the adapter. Without the defaults, bring your own `Transport` and `Connector`.
 - **Polling** pauses while the window is inactive (the native counterpart of a background tab), unless
   `keep_alive()` is set.
 
@@ -144,7 +164,8 @@ natively as in a browser.
 `examples/laravel-rust-desktop/` contains:
 
 - `backend/`: a demo Inertia server (`inertia-laravel-rust` + Axum) with the scenarios of RFC §14.2 (CRUD,
-  validation, deferred, shared and live props, login/logout, uploads, external redirect, CSRF).
+  validation, deferred, shared and live props, login/logout, uploads, external redirect, CSRF). It also serves
+  a small Pusher-compatible WebSocket endpoint standing in for Reverb.
 - `desktop/`: a GPUI desktop client for it.
 
 ```sh
@@ -152,11 +173,13 @@ cargo run -p inertia-gpui-demo-backend --ignore-rust-version   # http://127.0.0.
 cargo run -p inertia-gpui-demo-desktop
 ```
 
+Log in, open *Live*, and ship the order from a second copy of the app: the first window updates by itself.
+
 | Command | What it runs |
 |---|---|
 | `cargo test` | Unit and protocol tests (scripted HTTP, no server, no GPUI) |
 | `cargo test --features gpui` | Also GPUI integration tests (`gpui::test`, scripted HTTP) |
-| `cargo test --workspace --all-features --ignore-rust-version` | Also contract tests against the real server, and an end-to-end test of the desktop example |
+| `cargo test --workspace --all-features --ignore-rust-version` | Also contract tests against the real server (HTTP and WebSocket), and end-to-end tests of the desktop example |
 
 `inertia-laravel-rust` declares `rust-version = 1.99` but builds with older toolchains, hence
 `--ignore-rust-version` for the example crates. The library itself has no such requirement.

@@ -10,7 +10,7 @@ use inertia_gpui::Client;
 use inertia_gpui::VisitOptions;
 use inertia_gpui::gpui::{InertiaApp, Status};
 use inertia_gpui_demo_desktop::Shell;
-use inertia_gpui_demo_desktop::pages::{Dashboard, UsersCreate, UsersShow};
+use inertia_gpui_demo_desktop::pages::{Dashboard, Live, UsersCreate, UsersShow};
 
 fn backend() -> String {
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -145,4 +145,69 @@ fn the_demo_app_runs_against_the_real_backend(cx: &mut TestAppContext) {
     // Back restores the form page from the history.
     app.update_in(cx, |app, window, cx| app.back(window, cx));
     wait_until(cx, is(&app, "Users/Create"));
+}
+
+#[gpui::test]
+fn live_props_update_the_open_window(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let base = backend();
+    let client = Client::connect(&base).unwrap();
+    let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(client, window, cx));
+    let app = shell.read_with(cx, |shell, _| shell.app.clone());
+    wait_until(cx, is(&app, "Home"));
+
+    // Private channel: sign in first.
+    app.update_in(cx, |app, window, cx| {
+        app.visit(
+            "/login",
+            VisitOptions::post(serde_json::json!({ "email": "ada@example.test" })),
+            window,
+            cx,
+        )
+    });
+    wait_until(cx, is(&app, "Dashboard"));
+    app.update_in(cx, |app, window, cx| {
+        app.visit("/live", VisitOptions::get(), window, cx)
+    });
+    wait_until(cx, is(&app, "Live"));
+    wait_until(cx, |cx| {
+        shell.read_with(cx, |shell, _| shell.live == "live: private-orders.1")
+    });
+
+    // Another user ships the order, over plain HTTP.
+    let other = Client::connect(&base).unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        other.visit("/login", VisitOptions::get()).await.unwrap();
+        other
+            .visit(
+                "/login",
+                VisitOptions::post(serde_json::json!({ "email": "alan@example.test" })),
+            )
+            .await
+            .unwrap();
+        other
+            .visit("/orders/1/ship", VisitOptions::post(serde_json::json!({})))
+            .await
+            .unwrap();
+    });
+
+    // The open window updates by itself.
+    let live = app.read_with(cx, |app, _| {
+        app.mounted()
+            .unwrap()
+            .view
+            .clone()
+            .downcast::<Live>()
+            .unwrap()
+    });
+    wait_until(cx, |cx| {
+        live.read_with(cx, |page, _| page.status() == Some("shipped"))
+    });
+
+    // And shipping from the window updates it too (through the redirect and the broadcast).
+    live.update_in(cx, |page, window, cx| page.ship(window, cx));
+    wait_until(cx, |cx| {
+        live.read_with(cx, |page, _| page.status() == Some("delivered"))
+    });
 }
