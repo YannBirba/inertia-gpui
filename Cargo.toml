@@ -5,9 +5,14 @@ edition = "2024"
 rust-version = "1.85"
 description = "A native Rust client for the Inertia.js v3 protocol, with a GPUI adapter"
 license = "MIT"
+repository = "https://github.com/YannBirba/inertia-gpui"
+documentation = "https://yannbirba.github.io/inertia-gpui/"
 readme = "README.md"
 keywords = ["inertia", "gpui", "laravel", "native", "desktop"]
 categories = ["gui", "web-programming::http-client"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = ["reqwest", "websocket"]
