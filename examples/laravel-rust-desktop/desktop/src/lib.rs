@@ -8,6 +8,7 @@ use gpui::{
     div, prelude::FluentBuilder, rgb,
 };
 use inertia_gpui::gpui::{InertiaApp, InertiaEvent, PageRegistry, Status};
+use inertia_gpui::realtime::RealtimeEvent;
 use inertia_gpui::{Client, VisitOptions};
 
 use crate::ui::{DANGER, button};
@@ -16,6 +17,23 @@ use crate::ui::{DANGER, button};
 pub struct Shell {
     pub app: Entity<InertiaApp>,
     pub notice: Option<(SharedString, bool)>,
+    /// The state of the realtime connection, for the navigation bar.
+    pub live: SharedString,
+}
+
+/// The realtime server of a backend: the demo serves the Pusher protocol
+/// on its own port (`INERTIA_REVERB_URL` and `INERTIA_REVERB_KEY` point
+/// elsewhere, for a real Reverb).
+fn reverb(client: &Client) -> (String, String) {
+    let server = std::env::var("INERTIA_REVERB_URL").unwrap_or_else(|_| {
+        let mut url = client.config().base_url.clone();
+        let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
+        let _ = url.set_scheme(scheme);
+        url.set_path("");
+        url.to_string()
+    });
+    let key = std::env::var("INERTIA_REVERB_KEY").unwrap_or_else(|_| "demo-key".into());
+    (server, key)
 }
 
 impl Shell {
@@ -50,18 +68,48 @@ impl Shell {
                     None
                 }
                 InertiaEvent::Navigated { .. } => return,
+                InertiaEvent::Realtime(event) => {
+                    this.live = match event {
+                        RealtimeEvent::Connected { .. } => "live: connected".into(),
+                        RealtimeEvent::Subscribed { channel } => format!("live: {channel}").into(),
+                        RealtimeEvent::Disconnected { .. } => "live: reconnecting…".into(),
+                        RealtimeEvent::Closed { .. } => "live: off".into(),
+                        RealtimeEvent::SubscriptionFailed { channel, error } => {
+                            format!("live: {channel} refused ({error})").into()
+                        }
+                        RealtimeEvent::Broadcast(_) => return,
+                    };
+                    cx.notify();
+                    return;
+                }
                 _ => None,
             };
             cx.notify();
         })
         .detach();
 
+        let (server, key) = reverb(&client_of(&app, cx));
         app.update(cx, |app, cx| {
+            if let Err(error) = app.connect_reverb(&server, &key, window, cx) {
+                tracing_warn(&error.to_string());
+            }
             app.visit("/", VisitOptions::get(), window, cx)
         });
 
-        Self { app, notice: None }
+        Self {
+            app,
+            notice: None,
+            live: "live: connecting…".into(),
+        }
     }
+}
+
+fn client_of(app: &Entity<InertiaApp>, cx: &Context<Shell>) -> Client {
+    app.read(cx).client().clone()
+}
+
+fn tracing_warn(message: &str) {
+    eprintln!("realtime disabled: {message}");
 }
 
 impl Render for Shell {
@@ -111,6 +159,12 @@ impl Render for Shell {
                         "/documents",
                         app.clone(),
                     ))
+                    .child(
+                        div()
+                            .ml_auto()
+                            .text_color(rgb(ui::MUTED))
+                            .child(self.live.clone()),
+                    )
                     .when(loading, |el| {
                         el.child(div().text_color(rgb(ui::MUTED)).child("Loading…"))
                     }),

@@ -63,7 +63,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Polling | ✅ | `Poll`, pauses in inactive windows |
 | Infinite scroll | ✅ | `Client::load_scroll_page`, merge intent header, URL kept. No list widget: that's up to the app |
 | Optimistic updates | ⏳ | Views can update local state before a visit. No rollback helper yet |
-| Live props | 🟡 | Metadata → subscriptions and throttled reloads (`realtime`). **No WebSocket/Reverb client yet** |
+| Live props | ✅ | Pusher protocol (Reverb), `/broadcasting/auth` with the session, reconnection, throttled reloads; contract tests over a real WebSocket + GPUI + end-to-end. Presence member events and encrypted payloads aren't decoded (events still trigger reloads) |
 | History encryption | 🟡 | History is memory-only, so nothing sensitive is persisted. No encrypted persistence. Don't claim full support |
 | Big integers | 🟡 | `protocol::big_integer` reads `{"$bigint": ...}` markers; they aren't revived automatically |
 
@@ -71,19 +71,27 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 
 | Item | Status |
 |---|---|
-| Server compatibility tests | ✅ 10 contract tests |
-| GPUI tests | ✅ 9 tests + 1 end-to-end test of the example |
+| Server compatibility tests | ✅ 13 contract tests (HTTP and WebSocket) |
+| GPUI tests | ✅ 10 tests + 2 end-to-end tests of the example |
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
 | Security tests | 🟡 redirects to other origins, `Secure` cookies, CSRF scoped to the backend's origin. No dedicated audit |
-| Public docs | 🟡 README + rustdoc |
+| Public docs | 🟡 README + rustdoc. A GitHub Pages site is planned |
 | Full example | ✅ |
 | crates.io release | ⏳ |
 
+## Next
+
+- **Documentation site** on GitHub Pages (guide + API reference).
+- **Kitchen sink example**: one app showing every feature, also published as downloadable binaries
+  (Linux, macOS, Windows) through a release workflow, with a hosted demo backend or one bundled in the binary.
+- Optimistic updates helper, encrypted history persistence, cookie persistence (OS secure storage).
+
 ## Known limitations
 
-- **WebSocket**: live props are planned (channels, events, throttling) but not received. Pusher/Reverb
-  protocol client to be written.
+- **Realtime**: the demo backend's WebSocket server is a stand-in for Reverb (Pusher protocol, Laravel
+  signatures). The client hasn't been run against a real Reverb yet. Presence member events and
+  `private-encrypted-` payloads aren't decoded.
 - **Cookie persistence**: cookies live in memory only. Persistence waits for OS secure storage
   (Keychain, libsecret, Credential Manager).
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this

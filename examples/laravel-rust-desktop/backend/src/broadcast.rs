@@ -118,10 +118,10 @@ async fn serve(mut socket: WebSocket, key: String, broadcaster: Broadcaster) {
                     Some(Ok(_)) => None,
                 },
             };
-            if let Some(reply) = reply {
-                if socket.send(Message::Text(reply.into())).await.is_err() {
-                    break;
-                }
+            if let Some(reply) = reply
+                && socket.send(Message::Text(reply.into())).await.is_err()
+            {
+                break;
             }
         }
     }
