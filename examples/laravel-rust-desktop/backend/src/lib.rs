@@ -356,16 +356,23 @@ async fn profile(inertia: Inertia) -> inertia::Response {
 
 async fn live(inertia: Inertia, State(state): State<AppState>) -> inertia::Response {
     let status = state.order_status.lock().unwrap().clone();
-    inertia.render(
-        "Live",
-        props! {
-            "order" => inertia::live(
-                json!({ "id": 1, "status": status }),
-                [LiveListener::new(LiveChannel::private("orders.1"), ["OrderUpdated"])],
-            ),
-        },
-    )
+    inertia
+        .render(
+            "Live",
+            props! {
+                "order" => inertia::live(
+                    json!({ "id": 1, "status": status, "tracking": TRACKING_NUMBER }),
+                    [LiveListener::new(LiveChannel::private("orders.1"), ["OrderUpdated"])],
+                ),
+            },
+        )
+        // The tracking number is past JavaScript's safe integers.
+        .preserve_big_integers(true)
 }
+
+/// The order's tracking number: larger than JavaScript's
+/// `Number.MAX_SAFE_INTEGER`, so it travels as a `{"$bigint": ...}` marker.
+pub const TRACKING_NUMBER: u64 = 9_007_199_254_740_993;
 
 /// Ship the order and tell every listener, like a Laravel event
 /// implementing `ShouldBroadcast` would.

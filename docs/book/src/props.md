@@ -94,5 +94,13 @@ Polling pauses while the window is inactive (the native counterpart of a backgro
 
 ## Big integers
 
-Servers that preserve big integers (`preserveBigIntegers`) send them as `{"$bigint": "..."}` markers;
-`protocol::big_integer` reads one as an `i128`. They aren't converted automatically.
+Servers that preserve big integers (`preserveBigIntegers`) send integers outside JavaScript's safe range
+as `{"$bigint": "..."}` markers. Rust reads 64-bit integers exactly, so the client turns the markers in
+the props and the flash data back into numbers when the page arrives:
+
+```rust,ignore
+let tracking: u64 = page.prop("order.tracking").unwrap()?; // 9007199254740993
+```
+
+Integers beyond 64 bits keep their marker; `protocol::big_integer` reads one as an `i128`, and reads plain
+numbers too.
