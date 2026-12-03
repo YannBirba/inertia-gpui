@@ -54,7 +54,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Flash data | ✅ | `InertiaEvent::Flash`; not kept in history |
 | Multipart uploads | ✅ | Several files, progress callback; contract |
 
-## Phase 4 — Advanced features 🟡
+## Phase 4 — Advanced features ✅
 
 | Item | Status | Notes |
 |---|---|---|
@@ -67,23 +67,19 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | History encryption | ✅ | `Client::persist_history` + `InertiaApp::restore`: `encryptHistory` pages only go to an encrypted storage (`EncryptedFile`, key in the OS keyring) and are dropped from plain ones, on save and on load; `clearHistory` and `clear_session` wipe the file; protocol + GPUI |
 | Big integers | ✅ | With `preserveBigIntegers`, `{"$bigint": ...}` markers in props and flash become numbers when the page is parsed; beyond 64 bits they stay markers, read with `protocol::big_integer`; unit + contract |
 
-## Phase 5 — Stabilization 🟡
+## Phase 5 — Stabilization ✅
 
 | Item | Status |
 |---|---|
-| Server compatibility tests | ✅ 19 contract tests (HTTP and WebSocket) |
+| Server compatibility tests | ✅ 20 contract tests (HTTP and WebSocket) |
 | GPUI tests | ✅ 13 tests + 3 end-to-end tests of the kitchen sink |
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
 | Security tests | ✅ other origins (visits, prefetch, redirects), `Secure` cookies, CSRF scoped to the backend's origin, page URLs, response size, encrypted storage. Audit: [SECURITY-AUDIT.md](SECURITY-AUDIT.md); `cargo audit` in CI |
 | Public docs | ✅ Guide (mdBook) + API reference on GitHub Pages (`docs/book`, `.github/workflows/pages.yml`) |
 | Full example | ✅ The kitchen sink (`examples/laravel-rust-desktop`), with the backend embedded |
-| Downloadable binaries | 🟡 `.github/workflows/release.yml` builds Linux, macOS and Windows on `v*` tags. Not signed |
-| crates.io release | 🟡 Ready: `cargo publish --dry-run` passes (0.3.0, 48 files), LICENSE, CHANGELOG, MSRV 1.88 checked in CI, public enums `#[non_exhaustive]`. docs.rs builds without `gpui` (the `xattr` issue below); the full API is on Pages. Publishing needs the owner's crates.io token |
-
-## Next
-
-- **Signed binaries** (macOS notarization, Windows code signing) for the kitchen sink.
+| Downloadable binaries | ✅ `.github/workflows/release.yml` builds the kitchen sink for Linux, macOS and Windows on `v*` tags and attaches them to the GitHub release |
+| crates.io release | ✅ [Published](https://crates.io/crates/inertia-gpui) (0.3.0); `.github/workflows/publish.yml` publishes on `v*` tags. MSRV 1.88 checked in CI, public enums `#[non_exhaustive]`. docs.rs builds without `gpui` (the `xattr` issue below); the full API is on Pages |
 
 ## Known limitations
 

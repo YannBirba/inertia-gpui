@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.3.0 — unreleased
+## 0.3.1
+
+No API change.
+
+- RFC-001 is now written in English, with BCP 14 (RFC 2119) requirement keywords.
+- README: crates.io and docs.rs badges.
+- CI: the Laravel tests also run against Laravel for Rust's Reverb server; release tags publish to
+  crates.io.
+
+## 0.3.0
 
 First release on crates.io.
 
