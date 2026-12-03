@@ -124,6 +124,27 @@ impl PusherSession {
         self.channels.get(channel) == Some(&ChannelState::Subscribed)
     }
 
+    /// Send a client event to the other subscribers of a private or
+    /// presence channel (Echo's `whisper`): `typing` goes out as
+    /// `client-typing`. Nothing is sent while the channel isn't subscribed,
+    /// like pusher-js.
+    pub fn whisper(&self, channel: &str, event: &str, data: &serde_json::Value) -> Vec<Action> {
+        if !pusher::accepts_client_events(channel) || !self.is_subscribed(channel) {
+            tracing::debug!(
+                channel,
+                event,
+                "whisper dropped: the channel isn't subscribed"
+            );
+            return Vec::new();
+        }
+        let event = if event.starts_with("client-") {
+            event.to_owned()
+        } else {
+            format!("client-{event}")
+        };
+        vec![Action::Send(pusher::client_event(channel, &event, data))]
+    }
+
     /// The members of a subscribed presence channel.
     pub fn members(&self, channel: &str) -> Vec<Member> {
         self.members
@@ -480,11 +501,11 @@ mod tests {
         let actions = session.receive(r#"{"event":"Posted","channel":"news","data":"{\"id\":3}"}"#);
         assert_eq!(
             actions,
-            [Action::Event(BroadcastEvent {
-                channel: "news".into(),
-                event: "Posted".into(),
-                data: json!({ "id": 3 }),
-            })]
+            [Action::Event(BroadcastEvent::new(
+                "news",
+                "Posted",
+                json!({ "id": 3 })
+            ))]
         );
         assert!(
             session
@@ -598,6 +619,45 @@ mod tests {
     }
 
     #[test]
+    fn whispers_go_on_subscribed_private_and_presence_channels_only() {
+        let mut session = connected_session(&["private-chat", "news"]);
+        let data = json!({ "name": "Ada" });
+
+        // Not subscribed yet: dropped.
+        assert!(session.whisper("private-chat", "typing", &data).is_empty());
+
+        session.authorized(
+            "1.1",
+            "private-chat",
+            Ok(ChannelAuth {
+                auth: "k:s".into(),
+                channel_data: None,
+                shared_secret: None,
+            }),
+        );
+        session.receive(
+            r#"{"event":"pusher_internal:subscription_succeeded","channel":"private-chat","data":"{}"}"#,
+        );
+        assert_eq!(
+            sends(&session.whisper("private-chat", "typing", &data)),
+            [
+                json!({ "event": "client-typing", "channel": "private-chat", "data": { "name": "Ada" } })
+            ]
+        );
+        // Already prefixed: kept as is.
+        assert_eq!(
+            sends(&session.whisper("private-chat", "client-typing", &data))[0]["event"],
+            "client-typing"
+        );
+
+        // Public channels never accept them.
+        session.receive(
+            r#"{"event":"pusher_internal:subscription_succeeded","channel":"news","data":"{}"}"#,
+        );
+        assert!(session.whisper("news", "typing", &data).is_empty());
+    }
+
+    #[test]
     fn presence_channels_track_their_members() {
         let mut session = connected_session(&["presence-room"]);
         session.authorized(
@@ -691,11 +751,11 @@ mod tests {
         let actions = session.receive(&frame(sealed));
         assert_eq!(
             actions,
-            [Action::Event(BroadcastEvent {
-                channel: "private-encrypted-orders.1".into(),
-                event: "OrderUpdated".into(),
-                data: serde_json::json!({ "status": "shipped" }),
-            })]
+            [Action::Event(BroadcastEvent::new(
+                "private-encrypted-orders.1",
+                "OrderUpdated",
+                serde_json::json!({ "status": "shipped" })
+            ))]
         );
 
         // Another key: dropped.

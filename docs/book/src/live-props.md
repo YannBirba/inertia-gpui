@@ -54,6 +54,21 @@ callbacks:
 
 A `Member` has the `id` and the `info` your channel authorization callback returned for that user.
 
+## Client events (whisper)
+
+Like Echo's `whisper`, the app can send an event straight to the other subscribers of a private or presence
+channel, without going through the backend: someone is typing, a cursor moved...
+
+```rust,ignore
+realtime.whisper("presence-chat.1", "typing", json!({ "name": "Ada" }))?; // sent as `client-typing`
+```
+
+Others receive it as a `RealtimeEvent::Broadcast` whose event is `client-typing`
+(`BroadcastEvent::is_client_event`); on presence channels `user_id` says who sent it. Public and encrypted
+channels refuse client events (`WhisperError::ChannelRefusesClientEvents`, as the Pusher protocol requires),
+and a whisper sent before the channel is subscribed is dropped, like pusher-js does. Reverb only relays them
+from members by default (`accept_client_events_from`).
+
 ## Encrypted channels
 
 On `private-encrypted-` channels the server only relays ciphertext. The client gets the channel's key from
@@ -86,13 +101,12 @@ Any Pusher-compatible server works (Reverb, Soketi, Pusher): build the configura
 
 ## Limits
 
-Client events (`client-` events sent by other clients) aren't supported, and neither are Pusher webhooks,
-which are server-side.
+Pusher webhooks aren't supported: they're server-side.
 
 ## Tested against
 
 Laravel 13 with Laravel Reverb and the official `inertia-laravel` 3: live props driven by the server's own
-`liveProps` metadata, public, private, presence and `private-encrypted-` channels, authorized by Laravel's
+`liveProps` metadata, public, private, presence and `private-encrypted-` channels, client events, authorized by Laravel's
 `/broadcasting/auth` behind its CSRF middleware. The test is `tests/laravel.rs`, run by CI's `laravel` job; locally
 it's ignored unless asked for, because it needs the app running: `tests/laravel-app/setup.sh <directory>`
 builds and starts it.

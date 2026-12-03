@@ -153,6 +153,24 @@ pub enum RealtimeEvent {
 
 enum Command {
     Channels(Vec<String>),
+    Whisper {
+        channel: String,
+        event: String,
+        data: serde_json::Value,
+    },
+}
+
+/// Why a client event can't be sent.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum WhisperError {
+    /// Client events only go on private and presence channels, never on
+    /// public or encrypted ones (the Pusher protocol's rule).
+    #[error("client events can't be sent on `{0}`: only private and presence channels accept them")]
+    ChannelRefusesClientEvents(String),
+    /// The connection's driver stopped.
+    #[error("the realtime connection stopped")]
+    Stopped,
 }
 
 /// A handle on the realtime connection. Cheap to clone; the driver stops
@@ -174,6 +192,11 @@ impl std::fmt::Debug for Command {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Command::Channels(channels) => f.debug_tuple("Channels").field(channels).finish(),
+            Command::Whisper { channel, event, .. } => f
+                .debug_struct("Whisper")
+                .field("channel", channel)
+                .field("event", event)
+                .finish_non_exhaustive(),
         }
     }
 }
@@ -247,6 +270,32 @@ impl Realtime {
         let _ = self.commands.unbounded_send(Command::Channels(channels));
     }
 
+    /// Send a client event to the other subscribers of a private or presence
+    /// channel, like Echo's `whisper`: `whisper("presence-chat", "typing",
+    /// json!({"name": "Ada"}))` sends `client-typing`. Others receive it as a
+    /// [`RealtimeEvent::Broadcast`] ([`super::BroadcastEvent::is_client_event`]).
+    ///
+    /// It's dropped while the channel isn't subscribed yet, like pusher-js.
+    /// The server must accept client events (Reverb: `accept_client_events_from`).
+    pub fn whisper(
+        &self,
+        channel: impl Into<String>,
+        event: impl Into<String>,
+        data: serde_json::Value,
+    ) -> Result<(), WhisperError> {
+        let channel = channel.into();
+        if !pusher::accepts_client_events(&channel) {
+            return Err(WhisperError::ChannelRefusesClientEvents(channel));
+        }
+        self.commands
+            .unbounded_send(Command::Whisper {
+                channel,
+                event: event.into(),
+                data,
+            })
+            .map_err(|_| WhisperError::Stopped)
+    }
+
     /// Listen to the channels of a page's live props (none if it has none).
     pub fn follow(&self, page: &Page) {
         self.follow_plan(&LiveSubscriptions::for_page(page));
@@ -289,6 +338,8 @@ async fn drive(
                 result = connect => break result,
                 command = commands.next() => match command {
                     Some(Command::Channels(channels)) => { session.set_channels(channels); }
+                    // Not connected: dropped, like pusher-js.
+                    Some(Command::Whisper { .. }) => {}
                     None => return,
                 },
             }
@@ -337,6 +388,7 @@ async fn drive(
                             () = delay => break,
                             command = commands.next() => match command {
                                 Some(Command::Channels(channels)) => { session.set_channels(channels); }
+                                Some(Command::Whisper { .. }) => {}
                                 None => return,
                             },
                         }
@@ -377,6 +429,7 @@ async fn run_socket(
             },
             command = commands.next() => match command {
                 Some(Command::Channels(channels)) => session.set_channels(channels),
+                Some(Command::Whisper { channel, event, data }) => session.whisper(&channel, &event, &data),
                 None => return Outcome::Stop,
             },
             (socket_id, channel, auth) = auths.select_next_some() => {

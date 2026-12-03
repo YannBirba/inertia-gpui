@@ -187,6 +187,20 @@ fn realtime_channels_work_against_a_real_reverb() {
         broadcast_on("presence-room"),
     );
 
+    // A whisper (client event) from Bob, stamped with his id by Reverb.
+    bob_realtime
+        .whisper("presence-room", "typing", json!({ "field": "note" }))
+        .unwrap();
+    let RealtimeEvent::Broadcast(whisper) = wait_for(
+        &mut events,
+        "bob's whisper",
+        |event| matches!(event, RealtimeEvent::Broadcast(b) if b.event == "client-typing"),
+    ) else {
+        unreachable!()
+    };
+    assert_eq!(whisper.data["field"], "note");
+    assert_eq!(whisper.user_id.as_deref(), member.id.as_str().into());
+
     bob_realtime.leave("presence-room");
     let RealtimeEvent::Presence {
         change: PresenceChange::Leaving(member),

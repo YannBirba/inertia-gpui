@@ -6,6 +6,8 @@ First release on crates.io.
 
 - **Presence channels**: `RealtimeEvent::Presence` with `PresenceChange::Here`/`Joining`/`Leaving`;
   `Realtime::join`/`leave` for channels the app follows on top of the live props.
+- **Client events**: `Realtime::whisper` (Echo's `whisper`) on private and presence channels; received
+  ones are `BroadcastEvent`s with `is_client_event()` and the sender's `user_id`.
 - **Encrypted channels**: `private-encrypted-` payloads decrypted with the shared secret from
   `/broadcasting/auth` (XSalsa20-Poly1305); events that can't be decrypted are dropped.
 - **History persistence**: `Client::persist_history` and `InertiaApp::restore`. `encryptHistory` pages are
@@ -14,7 +16,7 @@ First release on crates.io.
 - **Security**: `Client::prefetch` refuses other origins; page paths starting with `//` are normalized;
   `ReqwestTransport` refuses responses above 32 MiB (`max_response_size`); `#![forbid(unsafe_code)]`.
   See [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
-- `RealtimeEvent` and the other public enums that may grow are `#[non_exhaustive]`.
+- `RealtimeEvent`, `BroadcastEvent` and the other public types that may grow are `#[non_exhaustive]`.
 - Minimum Rust version: 1.88.
 
 ## 0.2.0

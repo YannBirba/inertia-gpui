@@ -304,7 +304,44 @@ fn handle(broadcaster: &Broadcaster, socket_id: &str, text: &str) -> Option<Stri
             leave(broadcaster, socket_id, channel);
             None
         }
+        // Client events (Echo's whisper): relayed to the channel's other
+        // subscribers, on private and presence channels only, like Reverb.
+        event if event.starts_with("client-") => {
+            // Client events carry the channel at the top level.
+            let channel = frame["channel"].as_str().unwrap_or_default();
+            relay_client_event(broadcaster, socket_id, channel, event, data);
+            None
+        }
         _ => None,
+    }
+}
+
+fn relay_client_event(
+    broadcaster: &Broadcaster,
+    socket_id: &str,
+    channel: &str,
+    event: &str,
+    data: &Value,
+) {
+    let accepted = (channel.starts_with("private-") || channel.starts_with("presence-"))
+        && !channel.starts_with("private-encrypted-");
+    let sockets = broadcaster.sockets.lock().unwrap();
+    let Some(sender) = sockets.get(socket_id) else {
+        return;
+    };
+    if !accepted || !sender.channels.contains(channel) {
+        return;
+    }
+    let mut frame = json!({ "event": event, "channel": channel, "data": data });
+    // On presence channels the server stamps who sent it.
+    if let Some((user_id, _)) = sender.members.get(channel) {
+        frame["user_id"] = user_id.clone();
+    }
+    let frame = frame.to_string();
+    for (id, connection) in sockets.iter() {
+        if id != socket_id && connection.channels.contains(channel) {
+            let _ = connection.sender.send(frame.clone());
+        }
     }
 }
 
