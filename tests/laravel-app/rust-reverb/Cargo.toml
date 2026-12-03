@@ -1,0 +1,14 @@
+# Laravel for Rust's own Reverb server (`reverb:start`), to run
+# tests/laravel.rs against it as well as against Laravel Reverb (PHP).
+# Needs Rust 1.99+.
+[package]
+name = "rust-reverb"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+laravel = { package = "laravel-rust", version = "=0.1.5", default-features = false, features = ["reverb"] }
+
+# Not part of the inertia-gpui workspace.
+[workspace]

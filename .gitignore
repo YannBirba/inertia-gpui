@@ -1,2 +1,4 @@
 /target
 /docs/book/book
+/tests/laravel-app/rust-reverb/target
+/tests/laravel-app/rust-reverb/Cargo.lock

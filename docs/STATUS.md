@@ -92,9 +92,10 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
   validation errors, flash, `encryptHistory`, `clearHistory`, the auth redirect, live props from the
   server's own `liveProps` metadata, public, private, presence and `private-encrypted-` channels
   (ciphertext on the wire, decrypted by the client), and client events. It runs in CI (`laravel` job,
-  `tests/laravel-app/setup.sh`). The demo backend's
-  WebSocket server is still a stand-in, and Laravel for Rust's own Reverb server (`laravel-rust-reverb`)
-  hasn't been tried yet.
+  `tests/laravel-app/setup.sh`), against Laravel Reverb (PHP) and again against Laravel for Rust's own
+  Reverb server (`laravel-rust-reverb`, `tests/laravel-app/rust-reverb.sh`). The demo backend's
+  WebSocket server is still a stand-in (it's embedded in the app; `laravel-rust-reverb` only
+  ships as a console command).
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
   repository patches it (`vendor/xattr`).
 - **Rendering not checked visually**: the container used for development can't show GPUI frames. Under Xvfb
