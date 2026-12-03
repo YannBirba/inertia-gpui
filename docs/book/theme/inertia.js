@@ -7,6 +7,6 @@
   link.className = "inertia-home";
   link.href = root;
   link.innerHTML =
-    '<span class="mark"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 8 3l5 10"/></svg></span>inertia-gpui';
+    '<span class="mark"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16 10 4l5 12"/></svg></span>inertia-gpui';
   box.insertBefore(link, box.firstChild);
 })();
