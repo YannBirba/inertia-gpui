@@ -63,7 +63,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Polling | ✅ | `Poll`, pauses in inactive windows |
 | Infinite scroll | ✅ | `Client::load_scroll_page` / `Navigator::load_scroll_page`, merge intent header, URL kept; contract + GPUI + end-to-end. No list widget: that's up to the app |
 | Optimistic updates | ✅ | `VisitOptions::optimistic`: shown at once, dropped when the visit ends (server props on success, rollback on failure, cancellation or a dropped task), stacked, re-applied over pages arriving meanwhile, never in the history; protocol + GPUI + end-to-end |
-| Live props | ✅ | Pusher protocol (Reverb), `/broadcasting/auth` with the session, reconnection, throttled reloads; contract tests over a real WebSocket + GPUI + end-to-end. Presence members (`Here`/`Joining`/`Leaving`) and `private-encrypted-` channels (shared secret, XSalsa20-Poly1305); channels joined by the app on top of the live props. No client events |
+| Live props | ✅ | Pusher protocol (Reverb), `/broadcasting/auth` with the session, reconnection, throttled reloads; contract tests over a real WebSocket + GPUI + end-to-end. Presence members (`Here`/`Joining`/`Leaving`) and `private-encrypted-` channels (shared secret, XSalsa20-Poly1305); channels joined by the app on top of the live props; client events (`Realtime::whisper`) |
 | History encryption | ✅ | `Client::persist_history` + `InertiaApp::restore`: `encryptHistory` pages only go to an encrypted storage (`EncryptedFile`, key in the OS keyring) and are dropped from plain ones, on save and on load; `clearHistory` and `clear_session` wipe the file; protocol + GPUI |
 | Big integers | ✅ | With `preserveBigIntegers`, `{"$bigint": ...}` markers in props and flash become numbers when the page is parsed; beyond 64 bits they stay markers, read with `protocol::big_integer`; unit + contract |
 
@@ -90,8 +90,8 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 - **Real Laravel**: `tests/laravel.rs` (ignored by default, needs the app running) passed against Laravel 13
   with the official `inertia-laravel` 3.8 and Laravel Reverb: shared and deferred props, big integers,
   validation errors, flash, `encryptHistory`, `clearHistory`, the auth redirect, live props from the
-  server's own `liveProps` metadata, and public, private, presence and `private-encrypted-` channels
-  (ciphertext on the wire, decrypted by the client). It isn't in CI (no PHP there). The demo backend's
+  server's own `liveProps` metadata, public, private, presence and `private-encrypted-` channels
+  (ciphertext on the wire, decrypted by the client), and client events. It isn't in CI (no PHP there). The demo backend's
   WebSocket server is still a stand-in, and Laravel for Rust's own Reverb server (`laravel-rust-reverb`)
   hasn't been tried yet.
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
