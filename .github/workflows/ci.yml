@@ -46,3 +46,23 @@ jobs:
       # Fails on vulnerabilities; "unmaintained" and "unsound" notices (all in
       # GPUI's own dependencies today) are reported without failing.
       - run: cargo audit
+
+  # The client against a real Laravel: inertia-laravel and Laravel Reverb.
+  laravel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pcntl, sockets, pdo_sqlite
+          tools: composer
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Laravel app with inertia-laravel and Reverb
+        run: tests/laravel-app/setup.sh "$RUNNER_TEMP/laravel" | tail -n 3 >> "$GITHUB_ENV"
+      - name: Tests against it
+        run: cargo test --test laravel -- --ignored
+      - name: Laravel logs
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP"/laravel/storage/logs/*.log

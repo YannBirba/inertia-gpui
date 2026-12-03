@@ -91,7 +91,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
   with the official `inertia-laravel` 3.8 and Laravel Reverb: shared and deferred props, big integers,
   validation errors, flash, `encryptHistory`, `clearHistory`, the auth redirect, live props from the
   server's own `liveProps` metadata, and public, private, presence and `private-encrypted-` channels
-  (ciphertext on the wire, decrypted by the client). It isn't in CI (no PHP there). The demo backend's
+  (ciphertext on the wire, decrypted by the client). It runs in CI (`laravel` job, `tests/laravel-app/setup.sh`). The demo backend's
   WebSocket server is still a stand-in, and Laravel for Rust's own Reverb server (`laravel-rust-reverb`)
   hasn't been tried yet.
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
