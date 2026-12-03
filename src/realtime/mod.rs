@@ -20,7 +20,9 @@ pub mod subscriptions;
 #[cfg(feature = "websocket")]
 mod websocket;
 
-pub use driver::{Connector, Realtime, RealtimeConfig, RealtimeError, RealtimeEvent, Socket};
+pub use driver::{
+    Connector, Realtime, RealtimeConfig, RealtimeError, RealtimeEvent, Socket, WhisperError,
+};
 pub use pusher::{BroadcastEvent, ChannelAuth, Member};
 pub use session::{PresenceChange, PusherSession};
 pub use subscriptions::{LiveSubscriptions, Subscription};

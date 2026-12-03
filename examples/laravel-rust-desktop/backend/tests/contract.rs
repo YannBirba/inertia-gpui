@@ -495,6 +495,58 @@ fn presence_channels_list_who_joins_and_leaves() {
 }
 
 #[test]
+fn whispers_reach_the_other_members() {
+    let addr = server_with(Broadcaster::default());
+    let base = format!("http://{addr}");
+    let ada = Client::connect(&base).unwrap();
+    sign_in_as(&ada, "ada@example.test");
+    let alan = Client::connect(&base).unwrap();
+    sign_in_as(&alan, "alan@example.test");
+
+    let (ada_realtime, mut ada_events) = listen(addr, &ada);
+    ada_realtime.join("presence-orders.1");
+    let (alan_realtime, mut alan_events) = listen(addr, &alan);
+    alan_realtime.join("presence-orders.1");
+    assert!(matches!(
+        next_change(&mut alan_events),
+        RealtimeEvent::Presence {
+            change: PresenceChange::Here(_),
+            ..
+        }
+    ));
+    assert!(matches!(
+        next_change(&mut ada_events),
+        RealtimeEvent::Presence {
+            change: PresenceChange::Here(_),
+            ..
+        }
+    ));
+
+    alan_realtime
+        .whisper("presence-orders.1", "typing", json!({ "field": "note" }))
+        .unwrap();
+    let event = loop {
+        match next_change(&mut ada_events) {
+            RealtimeEvent::Broadcast(event) => break event,
+            RealtimeEvent::Presence { .. } => continue,
+            other => panic!("expected the whisper, got {other:?}"),
+        }
+    };
+    assert_eq!(event.event, "client-typing");
+    assert!(event.is_client_event());
+    assert_eq!(event.data["field"], "note");
+    assert_eq!(event.user_id.as_deref(), Some("alan@example.test"));
+
+    // Public and encrypted channels refuse them before anything is sent.
+    assert!(alan_realtime.whisper("news", "typing", json!({})).is_err());
+    assert!(
+        alan_realtime
+            .whisper("private-encrypted-orders.1", "typing", json!({}))
+            .is_err()
+    );
+}
+
+#[test]
 fn encrypted_channels_are_decrypted_with_the_shared_secret() {
     let broadcaster = Broadcaster::default();
     let addr = server_with(broadcaster.clone());

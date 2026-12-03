@@ -71,13 +71,35 @@ pub enum Incoming {
 
 /// An event broadcast on a channel.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct BroadcastEvent {
     /// The channel, with its `private-`/`presence-` prefix.
     pub channel: String,
     /// The event name, as broadcast (`OrderUpdated`, `App\Events\OrderUpdated`...).
     pub event: String,
-    /// The payload. On `private-encrypted-` channels it stays encrypted.
+    /// The payload, decrypted on `private-encrypted-` channels.
     pub data: Value,
+    /// Who sent a client event (`client-typing`...) on a presence channel,
+    /// as the server stamps it. `None` for server broadcasts.
+    pub user_id: Option<String>,
+}
+
+impl BroadcastEvent {
+    /// An event (servers and tests).
+    pub fn new(channel: impl Into<String>, event: impl Into<String>, data: Value) -> Self {
+        Self {
+            channel: channel.into(),
+            event: event.into(),
+            data,
+            user_id: None,
+        }
+    }
+
+    /// Whether another client sent it ([`crate::realtime::Realtime::whisper`]):
+    /// its name starts with `client-`.
+    pub fn is_client_event(&self) -> bool {
+        self.event.starts_with("client-")
+    }
 }
 
 /// A member of a presence channel: what the backend's channel
@@ -144,6 +166,8 @@ struct Frame {
     channel: Option<String>,
     #[serde(default)]
     data: Value,
+    #[serde(default)]
+    user_id: Value,
 }
 
 /// Why a frame couldn't be read.
@@ -212,6 +236,7 @@ pub fn parse(text: &str) -> Result<Incoming, ParseError> {
             channel,
             event: frame.event,
             data,
+            user_id: user_id(&frame.user_id),
         }),
     })
 }
@@ -301,6 +326,19 @@ pub fn subscribe(channel: &str, auth: Option<&ChannelAuth>) -> String {
     json!({ "event": "pusher:subscribe", "data": data }).to_string()
 }
 
+/// A client event (`client-typing`), sent to the other subscribers of a
+/// private or presence channel. `event` must already carry the `client-`
+/// prefix.
+pub fn client_event(channel: &str, event: &str, data: &Value) -> String {
+    json!({ "event": event, "channel": channel, "data": data }).to_string()
+}
+
+/// Whether clients may send events on a channel: private and presence
+/// channels, not encrypted ones (the Pusher protocol forbids it).
+pub fn accepts_client_events(channel: &str) -> bool {
+    (channel.starts_with("private-") || channel.starts_with("presence-")) && !is_encrypted(channel)
+}
+
 /// `pusher:unsubscribe`.
 pub fn unsubscribe(channel: &str) -> String {
     json!({ "event": "pusher:unsubscribe", "data": { "channel": channel } }).to_string()
@@ -344,12 +382,23 @@ mod tests {
                 .unwrap();
         assert_eq!(
             message,
-            Incoming::Event(BroadcastEvent {
-                channel: "private-orders.1".into(),
-                event: "OrderUpdated".into(),
-                data: json!({ "id": 1 }),
-            })
+            Incoming::Event(BroadcastEvent::new(
+                "private-orders.1",
+                "OrderUpdated",
+                json!({ "id": 1 })
+            ))
         );
+
+        // A client event on a presence channel, stamped with its sender.
+        let Incoming::Event(whisper) = parse(
+            r#"{"event":"client-typing","channel":"presence-room","data":"{\"typing\":true}","user_id":7}"#,
+        )
+        .unwrap() else {
+            panic!("expected an event");
+        };
+        assert!(whisper.is_client_event());
+        assert_eq!(whisper.user_id.as_deref(), Some("7"));
+        assert_eq!(whisper.data, json!({ "typing": true }));
     }
 
     #[test]
