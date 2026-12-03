@@ -324,6 +324,20 @@ fn live_props_metadata_is_understood() {
 }
 
 #[test]
+fn big_integers_are_read_exactly() {
+    let client = client();
+
+    let live = visit(&client, "/live", VisitOptions::get());
+
+    // Sent as a `$bigint` marker, read back as the exact number.
+    assert!(live.page.preserve_big_integers);
+    assert_eq!(
+        live.page.prop::<u64>("order.tracking").unwrap().unwrap(),
+        inertia_gpui_demo_backend::TRACKING_NUMBER
+    );
+}
+
+#[test]
 fn a_strict_client_refuses_another_server_version() {
     let addr = server();
     let mut config = ClientConfig::parse(&format!("http://{addr}")).unwrap();

@@ -1,5 +1,7 @@
 //! Visit options and outcomes.
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -16,6 +18,10 @@ pub enum ScrollMergeIntent {
     /// Load the previous page, prepended.
     Prepend,
 }
+
+/// An optimistic update: from the current props, the props to show while
+/// the visit is in flight. See [`VisitOptions::optimistic`].
+pub type OptimisticFn = Arc<dyn Fn(&Map<String, Value>) -> Value + Send + Sync>;
 
 /// How to perform a visit. Mirrors the JavaScript client's visit options
 /// that make sense natively.
@@ -57,6 +63,8 @@ pub struct VisitOptions {
     pub scroll_merge_intent: Option<ScrollMergeIntent>,
     /// Upload progress callback.
     pub progress: Option<ProgressFn>,
+    /// Props shown while the visit is in flight (see [`VisitOptions::optimistic`]).
+    pub optimistic: Option<OptimisticFn>,
 }
 
 impl std::fmt::Debug for VisitOptions {
@@ -71,6 +79,7 @@ impl std::fmt::Debug for VisitOptions {
             .field("error_bag", &self.error_bag)
             .field("replace", &self.replace)
             .field("is_async", &self.is_async)
+            .field("optimistic", &self.optimistic.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -187,6 +196,40 @@ impl VisitOptions {
         progress: impl Fn(crate::transport::Progress) + Send + Sync + 'static,
     ) -> Self {
         self.progress = Some(std::sync::Arc::new(progress));
+        self
+    }
+
+    /// Update the page before the server answers, like the JavaScript
+    /// client's `router.optimistic()`.
+    ///
+    /// `update` receives the current props and returns an object of props
+    /// to replace (top-level keys; other props are kept):
+    ///
+    /// ```
+    /// # use inertia_gpui::VisitOptions;
+    /// # use serde_json::json;
+    /// let options = VisitOptions::post(json!({ "title": "Write the docs" })).optimistic(|props| {
+    ///     let mut todos = props["todos"].as_array().cloned().unwrap_or_default();
+    ///     todos.push(json!({ "title": "Write the docs", "done": false }));
+    ///     json!({ "todos": todos })
+    /// });
+    /// ```
+    ///
+    /// The client shows these props as soon as the visit starts
+    /// ([`crate::Client::page`]); the history never records them. When
+    /// the visit ends, they're dropped: on success the server's props
+    /// replace them, and on failure (validation errors, an HTTP or network
+    /// error, a cancellation) the page goes back to its confirmed props. A
+    /// page that arrives in the meantime (a poll, a live prop) keeps the
+    /// update on top, since `update` runs again on the new props: keep it
+    /// a pure function of its input.
+    ///
+    /// The update only applies to the page the visit started from.
+    pub fn optimistic(
+        mut self,
+        update: impl Fn(&Map<String, Value>) -> Value + Send + Sync + 'static,
+    ) -> Self {
+        self.optimistic = Some(Arc::new(update));
         self
     }
 
