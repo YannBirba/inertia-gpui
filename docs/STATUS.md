@@ -13,7 +13,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Route returning an Inertia page | ✅ | Contract |
 | JSON response with `X-Inertia` | ✅ | The first visit is an Inertia visit too |
 | Required headers identified | ✅ | `X-Inertia`, `X-Inertia-Version`, plus `Referer` for "back" redirects (see below) |
-| Sessions and CSRF | ✅ | Cookie jar + `XSRF-TOKEN` → `X-XSRF-TOKEN`. The demo's CSRF middleware is a Laravel-style stand-in: `inertia-laravel-rust` ships none, and the exact Laravel Rust middleware hasn't been checked |
+| Sessions and CSRF | ✅ | Cookie jar + `XSRF-TOKEN` → `X-XSRF-TOKEN`. Checked against Laravel 13's own session and CSRF middleware (`tests/laravel.rs`). The demo backend's CSRF middleware is a Laravel-style stand-in (`inertia-laravel-rust` ships none); Laravel for Rust's hasn't been checked |
 | Minimal GPUI app | ✅ | `examples/laravel-rust-desktop/desktop` |
 | Page received and deserialized | ✅ | |
 
@@ -87,8 +87,13 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 
 ## Known limitations
 
-- **Realtime**: the demo backend's WebSocket server is a stand-in for Reverb (Pusher protocol, Laravel
-  signatures, presence, encrypted channels). The client hasn't been run against a real Reverb yet.
+- **Real Laravel**: `tests/laravel.rs` (ignored by default, needs the app running) passed against Laravel 13
+  with the official `inertia-laravel` 3.8 and Laravel Reverb: shared and deferred props, big integers,
+  validation errors, flash, `encryptHistory`, `clearHistory`, the auth redirect, live props from the
+  server's own `liveProps` metadata, and public, private, presence and `private-encrypted-` channels
+  (ciphertext on the wire, decrypted by the client). It isn't in CI (no PHP there). The demo backend's
+  WebSocket server is still a stand-in, and Laravel for Rust's own Reverb server (`laravel-rust-reverb`)
+  hasn't been tried yet.
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
   repository patches it (`vendor/xattr`).
 - **Rendering not checked visually**: the container used for development has no usable Vulkan presentation
