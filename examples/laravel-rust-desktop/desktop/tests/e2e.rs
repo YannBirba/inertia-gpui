@@ -195,11 +195,18 @@ fn live_props_update_the_open_window(cx: &mut TestAppContext) {
         live.read_with(cx, |page, _| page.status() == Some("shipped"))
     });
 
-    // And shipping from the window updates it too (through the redirect and the broadcast).
+    // Shipping from the window shows the new status at once (optimistically),
+    // then the server confirms it through the redirect and the broadcast.
     live.update_in(cx, |page, window, cx| page.ship(window, cx));
+    live.read_with(cx, |page, _| assert_eq!(page.status(), Some("delivered")));
     wait_until(cx, |cx| {
-        live.read_with(cx, |page, _| page.status() == Some("delivered"))
+        app.read_with(cx, |app, _| {
+            let confirmed = app.client().confirmed_page().unwrap();
+            confirmed.get("order.status") == Some(&serde_json::json!("delivered"))
+                && !app.client().has_optimistic_updates()
+        })
     });
+    live.read_with(cx, |page, _| assert_eq!(page.status(), Some("delivered")));
 }
 
 #[gpui::test]
