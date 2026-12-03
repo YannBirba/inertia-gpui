@@ -61,6 +61,7 @@ impl MountedPage {
 
 /// Why a page couldn't be mounted.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum RegistryError {
     /// The server sent a component no view is registered for.
     #[error("no GPUI view is registered for the Inertia component `{0}`")]

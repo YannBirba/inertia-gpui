@@ -299,6 +299,7 @@ impl VisitOutcome {
 
 /// Why a visit failed.
 #[derive(Debug, Clone, thiserror::Error)]
+#[non_exhaustive]
 pub enum VisitError {
     /// The visit was cancelled, or superseded by a newer navigation.
     #[error("the visit was cancelled")]

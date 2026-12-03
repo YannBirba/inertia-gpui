@@ -114,10 +114,10 @@ fn merge_partial(current: &Page, incoming: &mut Page, ctx: &MergeContext<'_>) {
     }
     incoming.props = props;
 
-    if should_preserve_errors(current, incoming, ctx) {
-        if let Some(errors) = current.props.get("errors") {
-            incoming.props.insert("errors".into(), errors.clone());
-        }
+    if should_preserve_errors(current, incoming, ctx)
+        && let Some(errors) = current.props.get("errors")
+    {
+        incoming.props.insert("errors".into(), errors.clone());
     }
 
     let metadata = &mut incoming.metadata;

@@ -17,6 +17,7 @@ pub const PROTOCOL_VERSION: u8 = 7;
 
 /// A message received from the server.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Incoming {
     /// The connection is ready; private channels are authorized for this socket id.
     ConnectionEstablished {

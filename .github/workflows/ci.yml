@@ -25,6 +25,17 @@ jobs:
       - name: Library, examples, contract and end-to-end tests
         run: cargo test --workspace --all-features --ignore-rust-version
 
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+      - name: GPUI system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev
+      - uses: Swatinem/rust-cache@v2
+      # The library alone: the examples follow their own dependencies.
+      - run: cargo check -p inertia-gpui --all-features --lib
+
   audit:
     runs-on: ubuntu-latest
     steps:
