@@ -1,27 +1,30 @@
-//! An in-memory navigation history, replacing the browser's History API.
+//! The navigation history, replacing the browser's History API.
 //!
 //! Each entry keeps a snapshot of its page, so going back restores it
-//! without a request, like the browser client does on `popstate`. Entries
-//! live in process memory only: nothing is written to disk, so
-//! `encryptHistory` pages never leave memory. `clearHistory` drops every
-//! entry but the current one.
+//! without a request, like the browser client does on `popstate`. The
+//! history lives in memory unless the app persists it
+//! ([`crate::Client::persist_history`]); `encryptHistory` pages are then
+//! only written to an encrypted storage. `clearHistory` drops every entry
+//! but the current one.
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::protocol::Page;
 
 /// A history entry.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HistoryEntry {
     /// The page snapshot.
     pub page: Page,
     /// State the view chose to remember (scroll position, input values...),
     /// restored when the user comes back.
+    #[serde(default)]
     pub remembered: Map<String, Value>,
 }
 
 /// The navigation history.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct History {
     entries: Vec<HistoryEntry>,
     index: usize,
@@ -101,6 +104,36 @@ impl History {
             self.entries.clear();
         }
         self.index = 0;
+    }
+
+    /// The history without the pages marked `encryptHistory`, to store
+    /// somewhere unencrypted. The current entry stays current if kept, or
+    /// the closest earlier one becomes current.
+    pub fn without_encrypted_pages(&self) -> History {
+        let mut kept = Vec::new();
+        let mut index = 0;
+        for (position, entry) in self.entries.iter().enumerate() {
+            if entry.page.encrypt_history {
+                continue;
+            }
+            if position <= self.index {
+                index = kept.len();
+            }
+            kept.push(entry.clone());
+        }
+        History {
+            entries: kept,
+            index,
+        }
+    }
+
+    /// Whether the history is valid: an index inside the entries.
+    pub(crate) fn is_consistent(&self) -> bool {
+        if self.entries.is_empty() {
+            self.index == 0
+        } else {
+            self.index < self.entries.len()
+        }
     }
 
     /// Drop every entry.

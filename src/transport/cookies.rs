@@ -5,7 +5,7 @@
 //! `Expires` (via `cookie_store`), so a `Secure` session cookie is never sent
 //! over plain HTTP.
 //!
-//! The jar lives in memory unless a [`CookieStorage`] is attached with
+//! The jar lives in memory unless a [`Storage`] is attached with
 //! [`CookieJar::persist_to`]: the session then survives a restart.
 
 use std::io;
@@ -15,7 +15,7 @@ use cookie_store::{CookieStore, RawCookie};
 use percent_encoding::percent_decode_str;
 use url::Url;
 
-use super::storage::CookieStorage;
+use super::storage::Storage;
 
 /// A thread-safe cookie jar, in memory or persisted.
 #[derive(Default)]
@@ -25,7 +25,7 @@ pub struct CookieJar {
 }
 
 struct Persistence {
-    storage: Arc<dyn CookieStorage>,
+    storage: Arc<dyn Storage>,
     /// What was last saved, to skip writes when nothing changed.
     saved: Vec<u8>,
 }
@@ -52,8 +52,8 @@ impl CookieJar {
     /// When the saved jar can't be read (another key, a damaged file), the
     /// error is returned and the jar is still attached, empty: the next
     /// response overwrites the storage.
-    pub fn persist_to(&self, storage: impl CookieStorage) -> io::Result<()> {
-        let storage: Arc<dyn CookieStorage> = Arc::new(storage);
+    pub fn persist_to(&self, storage: impl Storage) -> io::Result<()> {
+        let storage: Arc<dyn Storage> = Arc::new(storage);
         let loaded = storage.load();
 
         let saved = match &loaded {
@@ -84,7 +84,7 @@ impl CookieJar {
 
     fn attach(
         &self,
-        storage: Arc<dyn CookieStorage>,
+        storage: Arc<dyn Storage>,
         saved: Vec<u8>,
         result: io::Result<()>,
     ) -> io::Result<()> {
@@ -92,7 +92,7 @@ impl CookieJar {
         result
     }
 
-    /// Whether the jar is kept in a [`CookieStorage`].
+    /// Whether the jar is kept in a [`Storage`].
     pub fn is_persisted(&self) -> bool {
         self.persistence_lock().is_some()
     }
@@ -240,7 +240,7 @@ mod tests {
         writes: Arc<Mutex<usize>>,
     }
 
-    impl CookieStorage for Memory {
+    impl Storage for Memory {
         fn load(&self) -> io::Result<Option<Vec<u8>>> {
             Ok(self.saved.lock().unwrap().clone())
         }

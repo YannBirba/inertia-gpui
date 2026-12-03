@@ -27,7 +27,7 @@ use url::Url;
 pub use client::ReqwestTransport;
 pub use cookies::CookieJar;
 pub use redirects::RedirectPolicy;
-pub use storage::{CookieStorage, EncryptedFile};
+pub use storage::{EncryptedFile, Storage};
 pub use uploads::{FilePart, FormData, FormValue};
 
 /// An HTTP method.

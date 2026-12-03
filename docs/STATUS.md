@@ -37,7 +37,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 |---|---|---|
 | Page registry | ✅ | Names are only map keys, never paths or code |
 | Mount / update / replace | ✅ | GPUI; a component change replaces the view, the same component updates it |
-| History, back, forward | ✅ | In memory, snapshot restored without a request |
+| History, back, forward | ✅ | Snapshot restored without a request. In memory, or persisted with `Client::persist_history` |
 | Unknown pages | ✅ | `Status::Failed` + `InertiaEvent::UnknownComponent` |
 | Never blocking the UI thread | ✅ | Network on transport threads; results applied on GPUI's executor if the entity still exists |
 | Stale responses | ✅ | A new navigation cancels the previous one; late background responses are discarded |
@@ -64,7 +64,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Infinite scroll | ✅ | `Client::load_scroll_page` / `Navigator::load_scroll_page`, merge intent header, URL kept; contract + GPUI + end-to-end. No list widget: that's up to the app |
 | Optimistic updates | ✅ | `VisitOptions::optimistic`: shown at once, dropped when the visit ends (server props on success, rollback on failure, cancellation or a dropped task), stacked, re-applied over pages arriving meanwhile, never in the history; protocol + GPUI + end-to-end |
 | Live props | ✅ | Pusher protocol (Reverb), `/broadcasting/auth` with the session, reconnection, throttled reloads; contract tests over a real WebSocket + GPUI + end-to-end. Presence member events and encrypted payloads aren't decoded (events still trigger reloads) |
-| History encryption | 🟡 | History is memory-only, so nothing sensitive is persisted. No encrypted persistence. Don't claim full support |
+| History encryption | ✅ | `Client::persist_history` + `InertiaApp::restore`: `encryptHistory` pages only go to an encrypted storage (`EncryptedFile`, key in the OS keyring) and are dropped from plain ones, on save and on load; `clearHistory` and `clear_session` wipe the file; protocol + GPUI |
 | Big integers | ✅ | With `preserveBigIntegers`, `{"$bigint": ...}` markers in props and flash become numbers when the page is parsed; beyond 64 bits they stay markers, read with `protocol::big_integer`; unit + contract |
 
 ## Phase 5 — Stabilization 🟡
@@ -72,7 +72,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Item | Status |
 |---|---|
 | Server compatibility tests | ✅ 17 contract tests (HTTP and WebSocket) |
-| GPUI tests | ✅ 12 tests + 3 end-to-end tests of the kitchen sink |
+| GPUI tests | ✅ 13 tests + 3 end-to-end tests of the kitchen sink |
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
 | Security tests | 🟡 redirects to other origins, `Secure` cookies, CSRF scoped to the backend's origin. No dedicated audit |
@@ -84,7 +84,6 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 ## Next
 
 - **Signed binaries** (macOS notarization, Windows code signing) for the kitchen sink.
-- Encrypted history persistence.
 
 ## Known limitations
 

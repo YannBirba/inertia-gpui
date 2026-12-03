@@ -529,3 +529,55 @@ fn optimistic_updates_reach_the_view_at_once_and_roll_back_on_failure(cx: &mut T
         assert!(matches!(app.status(), Status::Failed(_)));
     });
 }
+
+#[gpui::test]
+fn a_restored_history_shows_at_once_then_reloads(cx: &mut TestAppContext) {
+    use inertia_gpui::transport::EncryptedFile;
+
+    let directory =
+        std::env::temp_dir().join(format!("inertia-gpui-gpui-history-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let path = directory.join("history.bin");
+    let key = EncryptedFile::generate_key();
+    let mut config = ClientConfig::parse("http://app.test").unwrap();
+    config.version = Some("1".into());
+
+    // The previous launch.
+    let mock = Mock::new();
+    mock.reply(page(users_page(json!([{ "name": "Ada" }]))));
+    let previous = Client::new(config.clone(), mock.clone());
+    previous
+        .persist_history(EncryptedFile::new(&path, key))
+        .unwrap();
+    futures::executor::block_on(previous.visit("/users", VisitOptions::get())).unwrap();
+
+    // This one: the saved page is shown, then fresh props arrive.
+    let mock = Mock::new();
+    mock.reply(page(users_page(
+        json!([{ "name": "Ada" }, { "name": "Grace" }]),
+    )));
+    let client = Client::new(config, mock.clone());
+    let restored = client
+        .persist_history(EncryptedFile::new(&path, key))
+        .unwrap()
+        .unwrap();
+    let registry = PageRegistry::new().register::<Users>("Users/Index");
+    let (app, cx) = cx.add_window_view(|_, _| InertiaApp::new(client, registry));
+
+    app.update_in(cx, |app, window, cx| {
+        app.restore(restored, window, cx).detach();
+        assert_eq!(app.component(), Some("Users/Index"));
+    });
+    assert_eq!(
+        users_view(&app, cx).read_with(cx, |view, _| view.users.len()),
+        1
+    );
+
+    cx.run_until_parked();
+    assert_eq!(mock.request_count(), 1);
+    assert_eq!(
+        users_view(&app, cx).read_with(cx, |view, _| view.users.len()),
+        2
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}

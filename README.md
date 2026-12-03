@@ -165,10 +165,11 @@ natively as in a browser.
 - **Redirects**: the client follows redirects itself (the transport never does), with loop detection and a
   same-origin policy. `X-Inertia-Location` to another origin becomes an `InertiaEvent::External`. Nothing is
   opened automatically.
-- **History**: kept in memory only. Going back restores the snapshot without a request. `clearHistory`
-  empties it. Nothing is written to disk, so `encryptHistory` pages never leave memory.
+- **History**: in memory, or kept between launches with `client.persist_history(storage)` and restored with
+  `InertiaApp::restore`. Going back restores the snapshot without a request. `clearHistory` empties it
+  (on disk too). `encryptHistory` pages are only written to an encrypted storage (`EncryptedFile`).
 - **Features**: `reqwest` (HTTP transport) and `websocket` (realtime connector) are on by default; `gpui`
-  adds the adapter, `keyring` the OS secure storage for persisted cookies. Without the defaults, bring your own `Transport` and `Connector`.
+  adds the adapter, `keyring` the OS secure storage for persisted cookies and history. Without the defaults, bring your own `Transport` and `Connector`.
 - **Polling** pauses while the window is inactive (the native counterpart of a background tab), unless
   `keep_alive()` is set.
 

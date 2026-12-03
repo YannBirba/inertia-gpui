@@ -22,7 +22,7 @@ Like a browser, only persistent cookies are saved (those with `Expires` or `Max-
 cookie has one, `SESSION_LIFETIME`), never expired ones, and the file is rewritten only when they change.
 `EncryptedFile` encrypts the jar with AES-256-GCM, writes it atomically and, on Unix, readable by the user
 only; the key never touches the disk, the way browsers protect their own cookies. Without the `keyring`
-feature, `EncryptedFile::new(path, key)` takes a key the app keeps itself, and any `CookieStorage` can
+feature, `EncryptedFile::new(path, key)` takes a key the app keeps itself, and any `Storage` can
 replace it.
 
 `Client::clear_session` forgets cookies (in the storage too), page, history and prefetched pages
@@ -48,8 +48,24 @@ plain HTTP.
 
 ## History
 
-History lives in memory and is never written to disk, so pages sent with `encryptHistory` don't leave
-memory. `clearHistory` (typically after a logout) empties it.
+By default the history lives in memory only. To keep it between launches, like a browser tab, attach a
+`Storage`; the call returns the saved page to show at launch:
+
+```rust
+let storage = EncryptedFile::with_keyring(data_dir.join("history.bin"), "com.example.app")?;
+match client.persist_history(storage) {
+    Ok(Some(update)) => { app.restore(update, window, cx).detach(); } // shown, then reloaded
+    _ => app.visit("/", VisitOptions::get(), window, cx),
+}
+```
+
+Pages sent with `encryptHistory` are only written to an encrypted storage (`Storage::is_encrypted`,
+true for `EncryptedFile`). A plain storage never receives them, and a plain storage that holds some
+anyway isn't trusted with them on load. The history is rewritten after each change, so `clearHistory`
+(typically after a logout) and `Client::clear_session` wipe it on disk too. A saved history that can't
+be read (another key, a damaged file) is reported and replaced on the next visit.
+
+The cookies and the history can share the keyring entry: use the same service name.
 
 ## Asset version
 
