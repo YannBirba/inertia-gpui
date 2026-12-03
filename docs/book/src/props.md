@@ -56,12 +56,12 @@ For a prop paginated with `Inertia::scroll`, load the next (or previous) page an
 ```rust,ignore
 use inertia_gpui::navigation::ScrollMergeIntent;
 
-if let Some(load) = client.load_scroll_page("posts", ScrollMergeIntent::Append) {
-    // await it, or run it through the app like any reload
-}
+// From a page view: the new items are merged and the view gets `page_updated`.
+let loaded = self.inertia.load_scroll_page("posts", ScrollMergeIntent::Append, window, cx);
 ```
 
-It returns `None` when there's no further page. The URL is kept. The list widget itself is up to your
+It returns `false` (`None` with `Client::load_scroll_page`) when there's no further page; the page's
+`metadata.scroll_props` tells whether there's a next one, to hide the "Load more" button. The URL is kept. The list widget itself is up to your
 application (GPUI's `uniform_list` works well).
 
 ## Prefetching
@@ -70,8 +70,12 @@ Fetch a page before the user asks for it; a visit within the TTL (`ClientConfig:
 by default) uses it without a request:
 
 ```rust,ignore
-let prefetch = client.prefetch("/users/1"); // a future, e.g. on hover
+self.inertia.prefetch("/users/1", cx);      // from a view, e.g. on hover
+let prefetch = client.prefetch("/users/1"); // or the future, without GPUI
 ```
+
+Any mutation (`POST`, `PUT`, `PATCH`, `DELETE`) flushes the prefetched pages, since it may have changed
+them.
 
 ## Polling
 

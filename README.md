@@ -160,21 +160,35 @@ natively as in a browser.
 - **Polling** pauses while the window is inactive (the native counterpart of a background tab), unless
   `keep_alive()` is set.
 
+## Kitchen sink
+
+The kitchen sink is a desktop app that shows every feature: CRUD with validation, deferred, once and live
+props, infinite scroll, prefetching, polling, uploads with the native file dialog, sessions and logout. It
+embeds its demo backend, so it runs on its own.
+
+**Download it** from the [releases](https://github.com/YannBirba/inertia-gpui/releases) (Linux x86_64, macOS
+Apple silicon, Windows x86_64), or run it from source:
+
+```sh
+cargo run -p inertia-gpui-demo-desktop --ignore-rust-version
+```
+
+- Linux needs `libxkbcommon`, `libxkbcommon-x11`, `fontconfig` and a Vulkan driver.
+- The binaries aren't signed: on macOS, right-click → *Open* the first time (or
+  `xattr -d com.apple.quarantine inertia-gpui-kitchen-sink`). On Windows, SmartScreen asks for confirmation.
+
+Log in, open *Live*, and ship the order from a second copy of the app: the first window updates by itself.
+
 ## Example and tests
 
 `examples/laravel-rust-desktop/` contains:
 
 - `backend/`: a demo Inertia server (`inertia-laravel-rust` + Axum) with the scenarios of RFC §14.2 (CRUD,
-  validation, deferred, shared and live props, login/logout, uploads, external redirect, CSRF). It also serves
-  a small Pusher-compatible WebSocket endpoint standing in for Reverb.
-- `desktop/`: a GPUI desktop client for it.
-
-```sh
-cargo run -p inertia-gpui-demo-backend --ignore-rust-version   # http://127.0.0.1:8000
-cargo run -p inertia-gpui-demo-desktop
-```
-
-Log in, open *Live*, and ship the order from a second copy of the app: the first window updates by itself.
+  validation, deferred, once, shared and live props, infinite scroll, login/logout, uploads, external redirect,
+  CSRF). It also serves a small Pusher-compatible WebSocket endpoint standing in for Reverb.
+- `desktop/`: the kitchen sink, a GPUI client for it. Set `INERTIA_BACKEND_URL` to point it at a backend
+  running elsewhere (`cargo run -p inertia-gpui-demo-backend --ignore-rust-version` serves
+  `http://127.0.0.1:8000`).
 
 | Command | What it runs |
 |---|---|

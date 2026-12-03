@@ -546,6 +546,12 @@ async fn run(
         return Err(VisitError::ForeignOrigin(target));
     }
 
+    // A mutation may change any page: drop what was prefetched, like the
+    // JavaScript client.
+    if options.method.is_mutation() {
+        lock(&inner).prefetched.clear();
+    }
+
     // A fresh prefetched page answers a plain GET visit without a request.
     let prefetched =
         if options.method == Method::Get && options.data.is_empty() && !options.is_partial() {

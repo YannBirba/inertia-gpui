@@ -15,6 +15,6 @@
 
 - [Using the client without GPUI](without-gpui.md)
 - [Testing](testing.md)
-- [The example application](example.md)
+- [The kitchen sink](example.md)
 - [Architecture](architecture.md)
 - [API reference](api.md)
