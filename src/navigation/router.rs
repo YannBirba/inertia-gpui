@@ -864,6 +864,11 @@ async fn fetch(
     snapshot: &Snapshot,
 ) -> Result<(u16, Page, bool, Url), Fetched> {
     let config = &inner.config;
+    // Requests carry the app's headers and the visit's data: only the
+    // backend's origin (and the allowed ones) receive them.
+    if !config.redirects.allows(&config.base_url, &target) {
+        return Err(Fetched::External(target));
+    }
     let mut options = options.clone();
     let mut version = snapshot.version.clone();
     let mut url = target;
@@ -1211,7 +1216,8 @@ fn page_url(page: &Page, requested: &Url, base: &Url) -> String {
         url.set_fragment(requested.fragment());
     }
 
-    let mut relative = url.path().to_owned();
+    // A path starting with `//` would later resolve as another host.
+    let mut relative = format!("/{}", url.path().trim_start_matches('/'));
     if let Some(query) = url.query() {
         relative.push('?');
         relative.push_str(query);

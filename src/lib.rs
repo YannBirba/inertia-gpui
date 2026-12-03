@@ -33,6 +33,7 @@
 //! # }
 //! ```
 
+#![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![doc(
     html_logo_url = "https://yannbirba.github.io/inertia-gpui/logo.svg",

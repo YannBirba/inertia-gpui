@@ -203,6 +203,32 @@ fn visits_to_other_origins_are_refused() {
         Err(VisitError::ForeignOrigin(_))
     ));
     assert_eq!(mock.request_count(), 0);
+
+    assert!(matches!(
+        block_on(client.prefetch("https://elsewhere.test/")),
+        Err(VisitError::ForeignOrigin(_))
+    ));
+    assert_eq!(mock.request_count(), 0);
+}
+
+#[test]
+fn page_urls_never_become_protocol_relative() {
+    let mock = Mock::new();
+    // A path echoed by the server, starting with `//`.
+    mock.reply(page(json!({
+        "component": "Users/Index", "props": {}, "url": "http://app.test//evil.test/x?a=1", "version": "1",
+    })));
+    mock.reply(page(users_page()));
+    let client = client(&mock);
+    block_on(client.visit("/users", VisitOptions::get())).unwrap();
+    assert_eq!(client.page().unwrap().url, "/evil.test/x?a=1");
+
+    // A reload stays on the backend.
+    block_on(client.reload(VisitOptions::get())).unwrap();
+    assert_eq!(
+        mock.request(1).url.as_str(),
+        "http://app.test/evil.test/x?a=1"
+    );
 }
 
 #[test]

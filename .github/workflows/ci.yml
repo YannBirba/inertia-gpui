@@ -24,3 +24,14 @@ jobs:
         run: cargo test
       - name: Library, examples, contract and end-to-end tests
         run: cargo test --workspace --all-features --ignore-rust-version
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on vulnerabilities; "unmaintained" and "unsound" notices (all in
+      # GPUI's own dependencies today) are reported without failing.
+      - run: cargo audit
