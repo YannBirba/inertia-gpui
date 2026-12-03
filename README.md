@@ -11,7 +11,8 @@ fetches those pages and hands them to **native GPUI views**: no browser, no WebV
 GPUI views  ◀──  inertia-gpui (registry · client · props merge · transport)  ◀── HTTP ──  Inertia backend
 ```
 
-The design is described in [docs/RFC-001.md](docs/RFC-001.md), and what's implemented is listed in
+**Documentation: [yannbirba.github.io/inertia-gpui](https://yannbirba.github.io/inertia-gpui/)** (guide and API
+reference). The design is described in [docs/RFC-001.md](docs/RFC-001.md), and what's implemented is listed in
 [docs/STATUS.md](docs/STATUS.md).
 
 ## Quick start

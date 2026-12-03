@@ -1,0 +1,14 @@
+[book]
+title = "inertia-gpui"
+description = "Native desktop apps on an Inertia.js v3 backend, with GPUI"
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/YannBirba/inertia-gpui"
+edit-url-template = "https://github.com/YannBirba/inertia-gpui/edit/main/docs/book/{path}"
+site-url = "/inertia-gpui/"

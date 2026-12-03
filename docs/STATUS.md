@@ -76,13 +76,12 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
 | Security tests | 🟡 redirects to other origins, `Secure` cookies, CSRF scoped to the backend's origin. No dedicated audit |
-| Public docs | 🟡 README + rustdoc. A GitHub Pages site is planned |
+| Public docs | ✅ Guide (mdBook) + API reference on GitHub Pages (`docs/book`, `.github/workflows/pages.yml`) |
 | Full example | ✅ |
 | crates.io release | ⏳ |
 
 ## Next
 
-- **Documentation site** on GitHub Pages (guide + API reference).
 - **Kitchen sink example**: one app showing every feature, also published as downloadable binaries
   (Linux, macOS, Windows) through a release workflow, with a hosted demo backend or one bundled in the binary.
 - Optimistic updates helper, encrypted history persistence, cookie persistence (OS secure storage).
