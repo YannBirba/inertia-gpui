@@ -11,7 +11,8 @@
 //! | `GET /users/{id}` | Show |
 //! | `PATCH /users/{id}` | Update (validated) |
 //! | `DELETE /users/{id}` | Delete |
-//! | `GET /dashboard` | Deferred props |
+//! | `GET /dashboard` | Deferred and once props |
+//! | `GET /feed` | Infinite scroll |
 //! | `GET /profile` | Shared props |
 //! | `GET /live` | Live props |
 //! | `POST /orders/1/ship` | Updates the order, broadcasts `OrderUpdated` |
@@ -31,14 +32,17 @@ pub mod broadcast;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{FromRef, Multipart, Path, Request, State};
+use axum::extract::{FromRef, Multipart, Path, Query, Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use inertia::axum::InertiaLayer;
-use inertia::{Config, Inertia, LiveChannel, LiveListener, ValidationErrors, props};
+use inertia::{
+    Config, Inertia, LiveChannel, LiveListener, ProvidesScrollMetadata, ScrollMetadata,
+    ValidationErrors, props,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tower_sessions::{MemoryStore, Session, SessionManagerLayer};
@@ -125,6 +129,7 @@ pub fn app_with(broadcaster: Broadcaster) -> Router {
             get(users_show).patch(users_update).delete(users_destroy),
         )
         .route("/dashboard", get(dashboard))
+        .route("/feed", get(feed))
         .route("/profile", get(profile))
         .route("/live", get(live))
         .route("/orders/1/ship", post(ship_order))
@@ -304,7 +309,44 @@ async fn dashboard(inertia: Inertia, State(state): State<AppState>) -> inertia::
         props! {
             "title" => "Dashboard",
             "stats" => inertia::defer(move || async move { json!({ "users": count }) }),
+            // Sent once, then remembered by the client and skipped by the server.
+            "plans" => inertia::once(async || ["Hobby", "Pro", "Team"]),
         },
+    )
+}
+
+/// The posts of the feed: 5 pages of 10.
+pub const FEED_PAGES: u64 = 5;
+
+#[derive(Serialize)]
+struct FeedPage {
+    data: Vec<serde_json::Value>,
+    #[serde(skip)]
+    page: u64,
+}
+
+impl ProvidesScrollMetadata for FeedPage {
+    fn scroll_metadata(&self) -> ScrollMetadata {
+        ScrollMetadata::pages("page", self.page, FEED_PAGES)
+    }
+}
+
+#[derive(Deserialize)]
+struct FeedQuery {
+    page: Option<u64>,
+}
+
+async fn feed(inertia: Inertia, Query(query): Query<FeedQuery>) -> inertia::Response {
+    let page = query.page.unwrap_or(1).clamp(1, FEED_PAGES);
+    let data = (1..=10)
+        .map(|n| {
+            let id = (page - 1) * 10 + n;
+            json!({ "id": id, "title": format!("Post #{id}") })
+        })
+        .collect();
+    inertia.render(
+        "Feed",
+        props! { "posts" => inertia::scroll(FeedPage { data, page }) },
     )
 }
 

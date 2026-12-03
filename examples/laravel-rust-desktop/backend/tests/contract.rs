@@ -410,3 +410,50 @@ fn a_wrong_application_key_stops_the_connection() {
         RealtimeEvent::Closed { .. }
     ));
 }
+
+#[test]
+fn infinite_scroll_appends_pages_and_keeps_the_url() {
+    use inertia_gpui::navigation::ScrollMergeIntent;
+
+    let client = client();
+    let feed = visit(&client, "/feed", VisitOptions::get());
+    assert_eq!(
+        feed.page.props["posts"]["data"].as_array().unwrap().len(),
+        10
+    );
+
+    for loaded in 2..=inertia_gpui_demo_backend::FEED_PAGES {
+        let load = client
+            .load_scroll_page("posts", ScrollMergeIntent::Append)
+            .expect("a next page");
+        let update = page(block_on(load));
+        let posts = update.page.props["posts"]["data"].as_array().unwrap();
+        assert_eq!(posts.len() as u64, loaded * 10);
+        assert_eq!(
+            posts.last().unwrap()["title"],
+            format!("Post #{}", loaded * 10)
+        );
+        assert_eq!(update.page.url, "/feed", "the URL is kept");
+    }
+    assert!(
+        client
+            .load_scroll_page("posts", ScrollMergeIntent::Append)
+            .is_none(),
+        "no page after the last one"
+    );
+}
+
+#[test]
+fn once_props_are_sent_once_then_restored_by_the_client() {
+    let client = client();
+    let first = visit(&client, "/dashboard", VisitOptions::get());
+    assert_eq!(first.page.props["plans"], json!(["Hobby", "Pro", "Team"]));
+
+    visit(&client, "/", VisitOptions::get());
+    let again = visit(&client, "/dashboard", VisitOptions::get());
+    assert_eq!(
+        again.page.props["plans"],
+        json!(["Hobby", "Pro", "Team"]),
+        "restored from the client's memory"
+    );
+}
