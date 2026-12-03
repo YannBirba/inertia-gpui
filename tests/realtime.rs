@@ -118,6 +118,12 @@ fn authorizes_private_channels_with_the_session_and_delivers_events() {
 
     server.send(json!({ "event": "pusher_internal:subscription_succeeded", "channel": "private-orders.1", "data": "{}" }));
     server.send(json!({ "event": "App\\Events\\OrderUpdated", "channel": "private-orders.1", "data": "{\"id\":1}" }));
+    assert_eq!(
+        within(events.next()),
+        Some(RealtimeEvent::Subscribed {
+            channel: "private-orders.1".into()
+        })
+    );
     let Some(RealtimeEvent::Broadcast(event)) = within(events.next()) else {
         panic!("expected a broadcast");
     };

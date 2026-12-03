@@ -118,6 +118,11 @@ pub enum RealtimeEvent {
         /// Why.
         reason: String,
     },
+    /// A channel is subscribed: its events will arrive.
+    Subscribed {
+        /// The channel.
+        channel: String,
+    },
     /// A broadcast event on one of the page's channels.
     Broadcast(BroadcastEvent),
     /// A channel was refused (authorization failed...).
@@ -352,6 +357,14 @@ async fn run_socket(
                     }
                     if events
                         .unbounded_send(RealtimeEvent::Connected { socket_id })
+                        .is_err()
+                    {
+                        return Outcome::Stop;
+                    }
+                }
+                Action::Subscribed { channel } => {
+                    if events
+                        .unbounded_send(RealtimeEvent::Subscribed { channel })
                         .is_err()
                     {
                         return Outcome::Stop;

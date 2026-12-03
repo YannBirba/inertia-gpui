@@ -28,6 +28,11 @@ pub enum Action {
         /// The socket id.
         socket_id: String,
     },
+    /// The server confirmed a subscription.
+    Subscribed {
+        /// The channel.
+        channel: String,
+    },
     /// A broadcast event on a subscribed channel.
     Event(BroadcastEvent),
     /// A channel couldn't be subscribed to.
@@ -163,12 +168,13 @@ impl PusherSession {
             }
             Incoming::Ping => vec![Action::Send(pusher::pong())],
             Incoming::Pong => Vec::new(),
-            Incoming::SubscriptionSucceeded { channel } => {
-                if let Some(state) = self.channels.get_mut(&channel) {
+            Incoming::SubscriptionSucceeded { channel } => match self.channels.get_mut(&channel) {
+                Some(state) => {
                     *state = ChannelState::Subscribed;
+                    vec![Action::Subscribed { channel }]
                 }
-                Vec::new()
-            }
+                None => Vec::new(),
+            },
             Incoming::SubscriptionError { channel, message } => self.fail(&channel, message),
             // Reverb reports a refused subscription as error 4009 without
             // naming the channel, and keeps the connection open.
