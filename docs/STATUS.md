@@ -65,13 +65,13 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Optimistic updates | ✅ | `VisitOptions::optimistic`: shown at once, dropped when the visit ends (server props on success, rollback on failure, cancellation or a dropped task), stacked, re-applied over pages arriving meanwhile, never in the history; protocol + GPUI + end-to-end |
 | Live props | ✅ | Pusher protocol (Reverb), `/broadcasting/auth` with the session, reconnection, throttled reloads; contract tests over a real WebSocket + GPUI + end-to-end. Presence member events and encrypted payloads aren't decoded (events still trigger reloads) |
 | History encryption | 🟡 | History is memory-only, so nothing sensitive is persisted. No encrypted persistence. Don't claim full support |
-| Big integers | 🟡 | `protocol::big_integer` reads `{"$bigint": ...}` markers; they aren't revived automatically |
+| Big integers | ✅ | With `preserveBigIntegers`, `{"$bigint": ...}` markers in props and flash become numbers when the page is parsed; beyond 64 bits they stay markers, read with `protocol::big_integer`; unit + contract |
 
 ## Phase 5 — Stabilization 🟡
 
 | Item | Status |
 |---|---|
-| Server compatibility tests | ✅ 15 contract tests (HTTP and WebSocket) |
+| Server compatibility tests | ✅ 16 contract tests (HTTP and WebSocket) |
 | GPUI tests | ✅ 12 tests + 3 end-to-end tests of the kitchen sink |
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
@@ -84,7 +84,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 ## Next
 
 - **Signed binaries** (macOS notarization, Windows code signing) for the kitchen sink.
-- Big integers revived automatically, encrypted history persistence, cookie persistence (OS secure storage).
+- Encrypted history persistence, cookie persistence (OS secure storage).
 
 ## Known limitations
 
