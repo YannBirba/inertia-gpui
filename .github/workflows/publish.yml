@@ -1,0 +1,41 @@
+name: Publish
+
+# Publishes the crate to crates.io from a release tag. Run by hand (Actions →
+# Publish → Run workflow) with the tag to publish.
+#
+# Needs the repository secret CARGO_REGISTRY_TOKEN: a crates.io token with the
+# publish-new and publish-update scopes, limited to the inertia-gpui crate.
+# Once the crate exists, crates.io's trusted publishing can replace the token.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (e.g. v0.3.0)
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: crates-io
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The tag matches the crate's version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "inertia-gpui") | .version')
+          test "v$version" = "$TAG" || { echo "tag $TAG, crate version $version"; exit 1; }
+      - run: cargo publish -p inertia-gpui
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
