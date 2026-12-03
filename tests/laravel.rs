@@ -8,8 +8,8 @@
 //! REVERB_TEST_KEY=<REVERB_APP_KEY> cargo test --test laravel -- --ignored
 //! ```
 //!
-//! The app (`inertia-laravel` 3, `php artisan install:broadcasting --reverb`)
-//! needs, in its `web` routes, test environments only:
+//! `tests/laravel-app/setup.sh <directory>` builds and starts that app (it
+//! prints the variables), as CI does. What it provides, in its `web` routes:
 //!
 //! - `GET /dev/login/{name}`: logs in `{name}@example.test`, creating it;
 //! - `GET /dev/fire/{kind}`: broadcasts now (`ShouldBroadcastNow`) an event
