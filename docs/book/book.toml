@@ -11,4 +11,8 @@ create-missing = false
 [output.html]
 git-repository-url = "https://github.com/YannBirba/inertia-gpui"
 edit-url-template = "https://github.com/YannBirba/inertia-gpui/edit/main/docs/book/{path}"
-site-url = "/inertia-gpui/"
+site-url = "/inertia-gpui/guide/"
+default-theme = "light"
+preferred-dark-theme = "coal"
+additional-css = ["theme/inertia.css"]
+additional-js = ["theme/inertia.js"]

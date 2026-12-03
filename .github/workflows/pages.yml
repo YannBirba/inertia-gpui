@@ -33,12 +33,21 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - name: Assemble the site
         run: |
-          cp -r target/doc docs/book/book/api
-          echo '<meta http-equiv="refresh" content="0; url=inertia_gpui/index.html">' > docs/book/book/api/index.html
+          mkdir -p _site
+          cp -r docs/site/. _site/
+          cp -r docs/book/book _site/guide
+          cp -r target/doc _site/api
+          echo '<meta http-equiv="refresh" content="0; url=inertia_gpui/index.html">' > _site/api/index.html
+          # The guide used to live at the root: keep its old URLs working.
+          for page in docs/book/book/*.html; do
+            name=$(basename "$page")
+            case "$name" in index.html|404.html|print.html|toc.html) continue ;; esac
+            printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=guide/%s"><link rel="canonical" href="guide/%s">' "$name" "$name" > "_site/$name"
+          done
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs/book/book
+          path: _site
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

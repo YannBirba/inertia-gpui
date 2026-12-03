@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>inertia-gpui</title>
+<meta name="description" content="Native desktop apps on your Inertia.js backend. Your Laravel routes and controllers, rendered by GPUI views: no browser, no WebView, no JavaScript.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236d4aff'/%3E%3Cpath d='M9 22 16 8l7 14' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #fbfaff;
+  --bg-alt: #f3f0ff;
+  --surface: #ffffff;
+  --ink: #15121f;
+  --muted: #5d5873;
+  --line: #e4def7;
+  --accent: #6d4aff;
+  --accent-ink: #ffffff;
+  --accent-soft: #ece6ff;
+  --amber: #e98a15;
+  --code-bg: #17141f;
+  --code-ink: #ece8f7;
+  --code-muted: #8f88a8;
+  --code-key: #b9a4ff;
+  --code-str: #f6c177;
+  --code-fn: #7ee0c4;
+  --shadow: 0 1px 2px rgba(21, 18, 31, .06), 0 12px 40px -12px rgba(61, 40, 140, .25);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0b14;
+    --bg-alt: #13101d;
+    --surface: #181424;
+    --ink: #f1eefb;
+    --muted: #a49dbd;
+    --line: #2a2440;
+    --accent: #8f74ff;
+    --accent-ink: #0d0b14;
+    --accent-soft: #221b3d;
+    --amber: #f5a63d;
+    --code-bg: #100d18;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 20px 50px -20px rgba(0, 0, 0, .8);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+h1, h2, h3 { font-family: "Space Grotesk", Inter, sans-serif; letter-spacing: -0.02em; line-height: 1.1; margin: 0; }
+
+/* Navigation */
+nav.top { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); background: color-mix(in srgb, var(--bg) 80%, transparent); border-bottom: 1px solid var(--line); }
+nav.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 18px; text-decoration: none; }
+.brand .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
+.brand .mark svg { width: 16px; height: 16px; }
+nav.top .links { display: flex; gap: 22px; margin-left: auto; font-size: 15px; color: var(--muted); }
+nav.top .links a { text-decoration: none; }
+nav.top .links a:hover { color: var(--ink); }
+
+/* Hero */
+.hero { padding: 88px 0 72px; position: relative; overflow: hidden; }
+.hero::before { content: ""; position: absolute; inset: -20% -10% auto auto; width: 720px; height: 720px; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent); pointer-events: none; }
+.hero .grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; position: relative; }
+.eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 500; color: var(--accent); background: var(--accent-soft); padding: 5px 12px; border-radius: 999px; }
+.eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.hero h1 { font-size: clamp(40px, 6vw, 64px); margin: 22px 0 20px; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero p.lead { font-size: 19px; color: var(--muted); max-width: 33em; margin: 0 0 32px; }
+.ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 10px; font-weight: 600; font-size: 15px; text-decoration: none; border: 1px solid var(--line); background: var(--surface); transition: transform .15s ease, box-shadow .15s ease; }
+.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn svg { width: 16px; height: 16px; }
+.install { margin-top: 28px; display: inline-flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+.install code { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--ink); }
+
+/* The native window mock-up */
+.window { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.window .bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--bg-alt); }
+.window .bar i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+.window .bar i:nth-child(2) { background: #febc2e; }
+.window .bar i:nth-child(3) { background: #28c840; }
+.window .bar span { margin-left: 10px; font-size: 13px; color: var(--muted); }
+.window .bar .live { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #1f9d55; }
+.window .bar .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #28c840; box-shadow: 0 0 0 3px rgba(40, 200, 64, .18); }
+.window .tabs { display: flex; gap: 6px; padding: 10px 14px 0; font-size: 13px; }
+.window .tabs b { font-weight: 500; padding: 6px 10px; border-radius: 8px 8px 0 0; color: var(--muted); }
+.window .tabs b.on { background: var(--accent-soft); color: var(--accent); }
+.window .body { padding: 18px 20px 22px; border-top: 1px solid var(--line); }
+.window h3 { font-size: 20px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.row:last-of-type { border-bottom: 0; }
+.avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #fff; background: var(--accent); }
+.avatar.b { background: var(--amber); }
+.avatar.c { background: #1f9d8a; }
+.row small { color: var(--muted); display: block; font-size: 12px; }
+.pill { margin-left: auto; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.toast { margin-top: 16px; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #28c840 14%, var(--surface)); font-size: 13px; }
+.field { margin-top: 14px; }
+.field label { font-size: 12px; color: var(--muted); }
+.field .input { margin-top: 4px; border: 1px solid #e5484d; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.field .err { color: #e5484d; font-size: 12px; margin-top: 4px; }
+
+/* Sections */
+section { padding: 88px 0; }
+section.alt { background: var(--bg-alt); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.section-head { max-width: 640px; margin-bottom: 48px; }
+.section-head .kicker { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); }
+.section-head h2 { font-size: clamp(30px, 4vw, 42px); margin: 10px 0 14px; }
+.section-head p { color: var(--muted); font-size: 17px; margin: 0; }
+
+/* Flow */
+.flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 18px; align-items: stretch; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.step header { padding: 14px 18px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.step header .n { width: 24px; height: 24px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.step header strong { font-family: "Space Grotesk", sans-serif; font-size: 16px; }
+.step header small { margin-left: auto; color: var(--muted); font-size: 12px; }
+.step pre { margin: 0; padding: 16px 18px; background: var(--code-bg); color: var(--code-ink); font-size: 12.5px; line-height: 1.65; overflow-x: auto; flex: 1; }
+.step pre .k { color: var(--code-key); }
+.step pre .s { color: var(--code-str); }
+.step pre .f { color: var(--code-fn); }
+.step pre .c { color: var(--code-muted); }
+.arrow { display: grid; place-items: center; color: var(--accent); }
+.arrow svg { width: 28px; height: 28px; }
+
+/* Features */
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.feature { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 24px; transition: border-color .15s ease, transform .15s ease; }
+.feature:hover { border-color: var(--accent); transform: translateY(-2px); }
+.feature .icon { width: 40px; height: 40px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin-bottom: 16px; }
+.feature .icon svg { width: 20px; height: 20px; }
+.feature h3 { font-size: 18px; margin-bottom: 8px; }
+.feature p { margin: 0; color: var(--muted); font-size: 15px; }
+
+/* Layers */
+.layers { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.layer { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 14px 18px; display: flex; align-items: center; gap: 14px; }
+.layer.top { border-color: var(--accent); background: var(--accent-soft); }
+.layer .tag { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--accent); min-width: 98px; }
+.layer span { font-size: 14px; color: var(--muted); }
+.layer.server { border-style: dashed; }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.checks li { display: flex; gap: 12px; color: var(--muted); }
+.checks li strong { color: var(--ink); font-weight: 600; }
+.checks svg { flex: none; width: 20px; height: 20px; color: var(--accent); margin-top: 2px; }
+
+/* Download */
+.download { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; background: #17141f; color: var(--code-ink); border: 1px solid #2f2847; border-radius: 20px; padding: 48px; position: relative; overflow: hidden; }
+.download::after { content: ""; position: absolute; right: -120px; bottom: -160px; width: 420px; height: 420px; background: radial-gradient(closest-side, rgba(143, 116, 255, .45), transparent); }
+.download h2 { font-size: 34px; color: #fff; margin-bottom: 12px; }
+.download p { color: var(--code-muted); margin: 0 0 24px; }
+.platforms { display: grid; gap: 10px; position: relative; z-index: 1; }
+.platform { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .04); text-decoration: none; color: #fff; transition: background .15s ease; }
+.platform:hover { background: rgba(255, 255, 255, .09); }
+.platform small { display: block; color: var(--code-muted); font-size: 12px; }
+.platform svg { width: 22px; height: 22px; margin-left: auto; opacity: .6; }
+.download .btn { background: #fff; color: #17141f; border-color: #fff; }
+
+footer { padding: 40px 0 56px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+footer .links { margin-left: auto; display: flex; gap: 20px; }
+footer a { text-decoration: none; }
+footer a:hover { color: var(--ink); }
+
+@media (max-width: 900px) {
+  .hero .grid, .layers, .download { grid-template-columns: 1fr; }
+  .flow { grid-template-columns: 1fr; }
+  .arrow { transform: rotate(90deg); }
+  .features { grid-template-columns: 1fr 1fr; }
+  nav.top .links a.hide-sm { display: none; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 0 16px; }
+  .features { grid-template-columns: 1fr; }
+  .download { padding: 28px 20px; }
+  section { padding: 64px 0; }
+  .hero { padding: 56px 0 48px; }
+  nav.top .links { gap: 14px; }
+}
+</style>
+</head>
+<body>
+
+<nav class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <span class="mark"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 8 3l5 10"/></svg></span>
+      inertia-gpui
+    </a>
+    <div class="links">
+      <a href="guide/getting-started.html">Guide</a>
+      <a href="api/inertia_gpui/index.html">API</a>
+      <a class="hide-sm" href="#download">Download</a>
+      <a href="https://github.com/YannBirba/inertia-gpui">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap grid">
+    <div>
+      <span class="eyebrow"><span class="dot"></span>Inertia.js v3 protocol · GPUI</span>
+      <h1>Your Inertia backend.<br><em>Native</em> desktop apps.</h1>
+      <p class="lead">Keep your Laravel routes, controllers, validation and sessions. <strong>inertia-gpui</strong> renders each page with a native GPUI view: no browser, no WebView, no HTML, no JavaScript.</p>
+      <div class="ctas">
+        <a class="btn primary" href="guide/getting-started.html">Get started
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+        <a class="btn" href="#download">Download the demo</a>
+      </div>
+      <div class="install">Rust crate <code>inertia-gpui = { git = "…", features = ["gpui"] }</code></div>
+    </div>
+
+    <div class="window" role="img" aria-label="A native window rendering an Inertia page">
+      <div class="bar"><i></i><i></i><i></i><span>Users — native GPUI</span><span class="live">live</span></div>
+      <div class="tabs"><b>Home</b><b class="on">Users</b><b>Dashboard</b><b>Feed</b></div>
+      <div class="body">
+        <h3>Users</h3>
+        <div class="row"><span class="avatar">AL</span><div>Ada Lovelace<small>ada@example.test</small></div><span class="pill">admin</span></div>
+        <div class="row"><span class="avatar b">AT</span><div>Alan Turing<small>alan@example.test</small></div></div>
+        <div class="row"><span class="avatar c">GH</span><div>Grace Hopper<small>grace@example.test</small></div></div>
+        <div class="field">
+          <label>Email</label>
+          <div class="input">grace@</div>
+          <div class="err">The email field must be a valid email address.</div>
+        </div>
+        <div class="toast">✓ User created. <span style="color:var(--muted)">— flash data from the server</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="alt" id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">How it works</span>
+      <h2>The server sends pages. GPUI draws them.</h2>
+      <p>Inertia already separates <em>what</em> to show from <em>how</em> to show it. inertia-gpui speaks the protocol natively and hands each page to the view registered for its component.</p>
+    </div>
+    <div class="flow">
+      <div class="step">
+        <header><span class="n">1</span><strong>Your backend</strong><small>unchanged</small></header>
+<pre><span class="c">// Laravel, Laravel for Rust, Rails…</span>
+<span class="k">return</span> Inertia::<span class="f">render</span>(
+  <span class="s">'Users/Index'</span>, [
+    <span class="s">'users'</span> =&gt; User::<span class="f">all</span>(),
+    <span class="s">'stats'</span> =&gt; Inertia::<span class="f">defer</span>(
+      <span class="k">fn</span> () =&gt; <span class="f">stats</span>()
+    ),
+  ]
+);</pre>
+      </div>
+      <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
+      <div class="step">
+        <header><span class="n">2</span><strong>The protocol</strong><small>JSON page</small></header>
+<pre>{
+  <span class="k">"component"</span>: <span class="s">"Users/Index"</span>,
+  <span class="k">"props"</span>: { <span class="k">"users"</span>: [ … ] },
+  <span class="k">"url"</span>: <span class="s">"/users"</span>,
+  <span class="k">"version"</span>: <span class="s">"a1b2c3"</span>,
+  <span class="k">"deferredProps"</span>: {
+    <span class="k">"default"</span>: [<span class="s">"stats"</span>]
+  }
+}</pre>
+      </div>
+      <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
+      <div class="step">
+        <header><span class="n">3</span><strong>A GPUI view</strong><small>native</small></header>
+<pre><span class="k">impl</span> <span class="f">InertiaPage</span> <span class="k">for</span> UsersIndex {
+  <span class="k">fn</span> <span class="f">new</span>(page: &amp;Page, …) -&gt; Self {
+    Self {
+      users: page.<span class="f">prop</span>(<span class="s">"users"</span>)…,
+    }
+  }
+}
+registry.<span class="f">register</span>::&lt;UsersIndex&gt;(
+  <span class="s">"Users/Index"</span>);</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Features</span>
+      <h2>The whole protocol, natively.</h2>
+      <p>Props merge with the same rules as the official JavaScript client, so a page behaves the same in the browser and on the desktop.</p>
+    </div>
+    <div class="features">
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg></div>
+        <h3>Partial reloads &amp; merging</h3>
+        <p><code>only</code>, <code>except</code>, <code>reset</code>, merged, prepended and deep-merged props, <code>matchOn</code>.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></div>
+        <h3>Deferred, once &amp; polling</h3>
+        <p>Deferred props load after the first render, once props are remembered, polling pauses in inactive windows.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="16" r="1.5"/></svg></div>
+        <h3>Live props</h3>
+        <p>Laravel Reverb over WebSockets: channels authorized with your session, props reloaded when events arrive.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h5"/></svg></div>
+        <h3>Forms &amp; uploads</h3>
+        <p>Server-side validation errors, error bags, submission state, multipart uploads with progress.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M17 4v16M7 8h10M7 16h10"/></svg></div>
+        <h3>Infinite scroll &amp; prefetch</h3>
+        <p>Pages merged into the same view, URL kept. Prefetched pages open instantly and are flushed by mutations.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z"/></svg></div>
+        <h3>A browser-grade session</h3>
+        <p>Cookie jar, Laravel CSRF tokens, redirects followed with a same-origin policy, history cleared on logout.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="architecture">
+  <div class="wrap layers">
+    <div class="stack" role="img" aria-label="The library's layers">
+      <div class="layer top"><span class="tag">gpui</span><span>InertiaApp · PageRegistry · Navigator · Poll</span></div>
+      <div class="layer"><span class="tag">navigation</span><span>visits · history · cancellation · prefetch</span></div>
+      <div class="layer"><span class="tag">props · forms</span><span>merge engine · deferred · once · Form</span></div>
+      <div class="layer"><span class="tag">realtime</span><span>Pusher protocol · Reverb · reconnection</span></div>
+      <div class="layer"><span class="tag">transport</span><span>reqwest · cookies · CSRF · redirects</span></div>
+      <div class="layer server"><span class="tag">your server</span><span>Inertia v3 over HTTP and WebSocket</span></div>
+    </div>
+    <div>
+      <div class="section-head" style="margin-bottom:28px">
+        <span class="kicker">Architecture</span>
+        <h2>Only the top layer knows GPUI.</h2>
+        <p>Everything below is plain, executor-agnostic Rust, tested on its own: use the client in a CLI, a test suite or another UI toolkit.</p>
+      </div>
+      <ul class="checks">
+        <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 10 3 3 7-7"/></svg><span><strong>Never blocks the UI thread.</strong> Network on its own threads, results applied only if the view still exists.</span></li>
+        <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 10 3 3 7-7"/></svg><span><strong>No stale pages.</strong> A new navigation cancels the previous one; late responses are discarded.</span></li>
+        <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 10 3 3 7-7"/></svg><span><strong>Tested against a real server.</strong> Contract tests over HTTP and WebSocket, end-to-end tests of the demo app.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <div class="download">
+      <div style="position:relative;z-index:1">
+        <h2>Try the kitchen sink</h2>
+        <p>A desktop app that shows every feature: CRUD with validation, deferred and live props, infinite scroll, uploads, sessions. Its demo backend is built in, so it runs on its own.</p>
+        <a class="btn" href="https://github.com/YannBirba/inertia-gpui/releases/latest">All releases</a>
+      </div>
+      <div class="platforms">
+        <a class="platform" href="https://github.com/YannBirba/inertia-gpui/releases/latest"><div><strong>macOS</strong><small>Apple silicon · .tar.gz</small></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></a>
+        <a class="platform" href="https://github.com/YannBirba/inertia-gpui/releases/latest"><div><strong>Windows</strong><small>x86_64 · .zip</small></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></a>
+        <a class="platform" href="https://github.com/YannBirba/inertia-gpui/releases/latest"><div><strong>Linux</strong><small>x86_64 · .tar.gz</small></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>inertia-gpui · MIT license</span>
+    <div class="links">
+      <a href="guide/introduction.html">Guide</a>
+      <a href="api/inertia_gpui/index.html">API reference</a>
+      <a href="https://github.com/YannBirba/inertia-gpui/blob/main/docs/RFC-001.md">RFC</a>
+      <a href="https://github.com/YannBirba/inertia-gpui">GitHub</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
