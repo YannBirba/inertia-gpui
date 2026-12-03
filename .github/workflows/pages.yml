@@ -30,7 +30,7 @@ jobs:
       - name: API reference
         run: cargo doc --no-deps --all-features
         env:
-          RUSTDOCFLAGS: -D warnings
+          RUSTDOCFLAGS: -D warnings --html-in-header ${{ github.workspace }}/docs/api/header.html
       - name: Assemble the site
         run: |
           mkdir -p _site
