@@ -9,7 +9,8 @@
 //! ```
 //!
 //! `tests/laravel-app/setup.sh <directory>` builds and starts that app (it
-//! prints the variables), as CI does. What it provides, in its `web` routes:
+//! prints the variables), as CI does. `tests/laravel-app/rust-reverb.sh
+//! <directory>` then swaps its Reverb for Laravel for Rust's. What it provides, in its `web` routes:
 //!
 //! - `GET /dev/login/{name}`: logs in `{name}@example.test`, creating it;
 //! - `GET /dev/fire/{kind}`: broadcasts now (`ShouldBroadcastNow`) an event

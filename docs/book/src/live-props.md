@@ -105,7 +105,8 @@ Pusher webhooks aren't supported: they're server-side.
 
 ## Tested against
 
-Laravel 13 with Laravel Reverb and the official `inertia-laravel` 3: live props driven by the server's own
+Laravel 13 with the official `inertia-laravel` 3, with Laravel Reverb (PHP) and with Laravel for Rust's
+Reverb server: live props driven by the server's own
 `liveProps` metadata, public, private, presence and `private-encrypted-` channels, client events, authorized by Laravel's
 `/broadcasting/auth` behind its CSRF middleware. The test is `tests/laravel.rs`, run by CI's `laravel` job; locally
 it's ignored unless asked for, because it needs the app running: `tests/laravel-app/setup.sh <directory>`

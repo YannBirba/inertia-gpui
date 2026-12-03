@@ -59,9 +59,17 @@ jobs:
           tools: composer
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            tests/laravel-app/rust-reverb
       - name: Laravel app with inertia-laravel and Reverb
         run: tests/laravel-app/setup.sh "$RUNNER_TEMP/laravel" | tail -n 3 >> "$GITHUB_ENV"
       - name: Tests against it
+        run: cargo test --test laravel -- --ignored
+      - name: Laravel for Rust's Reverb instead of the PHP one
+        run: tests/laravel-app/rust-reverb.sh "$RUNNER_TEMP/laravel"
+      - name: Tests against it, with Laravel for Rust's Reverb
         run: cargo test --test laravel -- --ignored
       - name: Laravel logs
         if: failure()
