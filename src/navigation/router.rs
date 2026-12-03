@@ -6,7 +6,8 @@
 //! touches GPUI types.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures::future::{AbortHandle, Abortable};
@@ -22,7 +23,7 @@ use crate::props::merge::{self, MergeContext};
 use crate::protocol::{Classified, Page, classify, headers};
 use crate::transport::uploads::{FormData, data_into_query, json_body};
 use crate::transport::{
-    Body, CookieJar, HttpRequest, Method, ProgressFn, RedirectPolicy, Transport,
+    Body, CookieJar, HttpRequest, Method, ProgressFn, RedirectPolicy, Storage, Transport,
 };
 
 /// What to do when the server runs another asset version than the client.
@@ -101,7 +102,25 @@ struct Inner {
     transport: Box<dyn Transport>,
     cookies: CookieJar,
     state: Mutex<State>,
+    /// Where the history is kept between launches, if anywhere.
+    history_storage: OnceLock<HistoryStorage>,
 }
+
+/// A storage for the history, with the last bytes written to it.
+struct HistoryStorage {
+    storage: Box<dyn Storage>,
+    /// Serializes the saves, so the last state always wins.
+    saved: Mutex<Vec<u8>>,
+}
+
+/// The format of a saved history.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedHistory {
+    version: u32,
+    history: History,
+}
+
+const SAVED_HISTORY_VERSION: u32 = 1;
 
 #[derive(Default)]
 struct State {
@@ -187,6 +206,7 @@ impl Client {
                     version,
                     ..State::default()
                 }),
+                history_storage: OnceLock::new(),
             }),
         }
     }
@@ -454,6 +474,8 @@ impl Client {
         }
         state.page = Some(page.clone());
         let page = state.with_optimistic(page);
+        drop(state);
+        save_history(&self.inner);
 
         Some(PageUpdate {
             component_changed: previous_component.as_deref() != Some(page.component.as_str()),
@@ -472,6 +494,7 @@ impl Client {
         if let Some(entry) = self.lock().history.current_mut() {
             entry.remembered.insert(key.into(), value);
         }
+        save_history(&self.inner);
     }
 
     /// View state remembered on the current history entry.
@@ -499,6 +522,8 @@ impl Client {
         state.history.reset();
         state.prefetched.clear();
         state.optimistic.clear();
+        drop(state);
+        save_history(&self.inner);
     }
 
     /// Send a plain (non-Inertia) request to the backend, with the session's
@@ -555,8 +580,124 @@ impl Client {
         }
     }
 
+    /// Keep the history in `storage` from now on, so it survives a restart
+    /// the way a browser tab's does. Returns the saved page to show at
+    /// launch, if the client has none yet; show it, then reload it to get
+    /// fresh props.
+    ///
+    /// The history is saved after each change (visits, back and forward,
+    /// remembered state, `clearHistory`, [`Client::clear_session`]). Pages
+    /// marked `encryptHistory` are only saved to an encrypted storage
+    /// ([`Storage::is_encrypted`], such as
+    /// [`crate::transport::EncryptedFile`]); otherwise they are left out.
+    ///
+    /// When the saved history can't be read (another key, a damaged file,
+    /// another format), the error is returned and the storage is still
+    /// attached: the next change overwrites it. A history can only be
+    /// persisted once per client.
+    pub fn persist_history(&self, storage: impl Storage) -> io::Result<Option<PageUpdate>> {
+        let storage = HistoryStorage {
+            storage: Box::new(storage),
+            saved: Mutex::new(Vec::new()),
+        };
+        let loaded = storage.storage.load();
+        if self.inner.history_storage.set(storage).is_err() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "the history is already persisted",
+            ));
+        }
+
+        let bytes = match loaded? {
+            Some(bytes) => bytes,
+            None => {
+                save_history(&self.inner);
+                return Ok(None);
+            }
+        };
+        let saved: SavedHistory = serde_json::from_slice(&bytes)
+            .ok()
+            .filter(|saved: &SavedHistory| {
+                saved.version == SAVED_HISTORY_VERSION && saved.history.is_consistent()
+            })
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid saved history"))?;
+        let storage = self.inner.history_storage.get().expect("just attached");
+        let history = if storage.storage.is_encrypted() {
+            saved.history
+        } else {
+            // Never trust a plain storage with encrypted pages.
+            saved.history.without_encrypted_pages()
+        };
+
+        let mut state = self.lock();
+        if state.page.is_some() {
+            // The app already shows a page: it wins, and is saved below.
+            drop(state);
+            save_history(&self.inner);
+            return Ok(None);
+        }
+        let Some(page) = history.current().map(|entry| entry.page.clone()) else {
+            return Ok(None);
+        };
+        state.history = history;
+        state.page = Some(page.clone());
+        drop(state);
+        *storage
+            .saved
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = bytes;
+
+        Ok(Some(PageUpdate {
+            component_changed: true,
+            errors: page.errors(),
+            page,
+            status: 200,
+            preserve_state: false,
+            flash: serde_json::Map::new(),
+            deferred: Vec::new(),
+            cleared_history: false,
+        }))
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         lock(&self.inner)
+    }
+}
+
+/// Write the history to its storage, if it's persisted and changed. The
+/// state lock is only held to serialize it.
+fn save_history(inner: &Inner) {
+    let Some(storage) = inner.history_storage.get() else {
+        return;
+    };
+    let mut saved = storage
+        .saved
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let history = {
+        let state = lock(inner);
+        if storage.storage.is_encrypted() {
+            state.history.clone()
+        } else {
+            state.history.without_encrypted_pages()
+        }
+    };
+    let bytes = match serde_json::to_vec(&SavedHistory {
+        version: SAVED_HISTORY_VERSION,
+        history,
+    }) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::warn!(%error, "couldn't serialize the history");
+            return;
+        }
+    };
+    if *saved == bytes {
+        return;
+    }
+    match storage.storage.save(&bytes) {
+        Ok(()) => *saved = bytes,
+        Err(error) => tracing::warn!(%error, "couldn't save the history"),
     }
 }
 
@@ -686,9 +827,11 @@ async fn run(
         }
     };
 
-    apply(
+    let outcome = apply(
         &inner, page, status, &options, &requested, navigation, &origin, optimistic,
-    )
+    );
+    save_history(&inner);
+    outcome
 }
 
 enum Fetched {

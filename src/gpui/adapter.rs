@@ -336,6 +336,25 @@ impl InertiaApp {
         }
     }
 
+    /// Show the page restored by [`Client::persist_history`] at once, then
+    /// reload it in the background: the saved props are only a snapshot.
+    ///
+    /// ```ignore
+    /// match client.persist_history(storage) {
+    ///     Ok(Some(update)) => { app.restore(update, window, cx).detach(); }
+    ///     _ => app.visit("/", VisitOptions::get(), window, cx),
+    /// }
+    /// ```
+    pub fn restore(
+        &mut self,
+        update: PageUpdate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<VisitOutcome, VisitError>> {
+        self.install(update, window, cx);
+        self.reload(VisitOptions::get(), window, cx)
+    }
+
     /// Install a page received outside of [`InertiaApp::visit`] (for
     /// instance a page object embedded at build time).
     pub fn install(&mut self, update: PageUpdate, window: &mut Window, cx: &mut Context<Self>) {

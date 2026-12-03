@@ -1,12 +1,12 @@
-//! Where the cookie jar is kept between launches.
+//! Where the client keeps state between launches: the cookie jar
+//! ([`super::CookieJar::persist_to`]) and the history
+//! ([`crate::Client::persist_history`]).
 //!
-//! A browser keeps its cookies on disk; a native client has to choose. The
-//! jar only saves *persistent* cookies (those with `Expires` or `Max-Age`),
-//! like a browser, and never expired ones. [`EncryptedFile`] is the
-//! recommended storage: the cookies are encrypted (AES-256-GCM) in a file,
-//! and the key lives in the operating system's secure storage
-//! ([`EncryptedFile::with_keyring`], feature `keyring`), the way browsers
-//! protect their own cookies.
+//! A browser keeps both on disk; a native client has to choose.
+//! [`EncryptedFile`] is the recommended storage: the data is encrypted
+//! (AES-256-GCM) in a file, and the key lives in the operating system's
+//! secure storage ([`EncryptedFile::with_keyring`], feature `keyring`), the
+//! way browsers protect their own cookies.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,16 +14,21 @@ use std::path::{Path, PathBuf};
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 
-/// A place to keep the serialized cookie jar.
+/// A place to keep serialized state (the cookie jar, the history).
 ///
-/// `load` runs once, when the storage is attached to a jar; `save` runs
-/// each time the persistent cookies change (from the transport's threads),
-/// and with an empty jar after [`super::CookieJar::clear`].
-pub trait CookieStorage: Send + Sync + 'static {
-    /// The saved jar, or `None` when nothing was saved yet.
+/// `load` runs once, when the storage is attached; `save` runs each time
+/// the state changes (possibly from the transport's threads), including
+/// when it's cleared.
+pub trait Storage: Send + Sync + 'static {
+    /// The saved state, or `None` when nothing was saved yet.
     fn load(&self) -> io::Result<Option<Vec<u8>>>;
-    /// Replace the saved jar.
-    fn save(&self, jar: &[u8]) -> io::Result<()>;
+    /// Replace the saved state.
+    fn save(&self, data: &[u8]) -> io::Result<()>;
+    /// Whether the data is encrypted at rest. The history only saves pages
+    /// marked `encryptHistory` in an encrypted storage.
+    fn is_encrypted(&self) -> bool {
+        false
+    }
 }
 
 /// The first bytes of an encrypted cookie file, with the format version.
@@ -64,14 +69,15 @@ impl EncryptedFile {
 
     /// Encrypt with a key kept in the operating system's secure storage
     /// (macOS Keychain, the Secret Service on Linux, Windows Credential
-    /// Manager), under `service`. The key is created on first use.
+    /// Manager), under `service`. The key is created on first use, and
+    /// shared by the files of the same service (cookies, history).
     ///
     /// Use a service name unique to the application, such as its bundle
     /// identifier. On Linux this needs a running Secret Service (GNOME
     /// Keyring, KWallet...).
     #[cfg(feature = "keyring")]
     pub fn with_keyring(path: impl Into<PathBuf>, service: &str) -> Result<Self, keyring::Error> {
-        let entry = keyring::Entry::new(service, "cookie-encryption-key")?;
+        let entry = keyring::Entry::new(service, "storage-encryption-key")?;
         let key = match entry.get_password() {
             Ok(hex) => match decode_key(&hex) {
                 Some(key) => key,
@@ -117,7 +123,11 @@ impl EncryptedFile {
     }
 }
 
-impl CookieStorage for EncryptedFile {
+impl Storage for EncryptedFile {
+    fn is_encrypted(&self) -> bool {
+        true
+    }
+
     fn load(&self) -> io::Result<Option<Vec<u8>>> {
         match std::fs::read(&self.path) {
             Ok(file) => self.decrypt(&file).map(Some),
@@ -126,8 +136,8 @@ impl CookieStorage for EncryptedFile {
         }
     }
 
-    fn save(&self, jar: &[u8]) -> io::Result<()> {
-        let file = self.encrypt(jar)?;
+    fn save(&self, data: &[u8]) -> io::Result<()> {
+        let file = self.encrypt(data)?;
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
         }

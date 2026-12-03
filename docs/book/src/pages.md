@@ -50,7 +50,8 @@ self.inertia.back(window, cx);
 
 ## History
 
-History lives in memory. Back and forward restore the saved page **without a request**, like a browser
+History lives in memory, or is kept between launches with `Client::persist_history` (see
+[Security](security.md#history)). Back and forward restore the saved page **without a request**, like a browser
 restoring from its cache. `Client::remember` and `Client::remembered` store local state with the
 current entry (the native `useRemember`). A response with `clearHistory` empties it: after a logout, going
 back can't show pages of the previous session.
