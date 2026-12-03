@@ -63,7 +63,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Polling | ✅ | `Poll`, pauses in inactive windows |
 | Infinite scroll | ✅ | `Client::load_scroll_page` / `Navigator::load_scroll_page`, merge intent header, URL kept; contract + GPUI + end-to-end. No list widget: that's up to the app |
 | Optimistic updates | ✅ | `VisitOptions::optimistic`: shown at once, dropped when the visit ends (server props on success, rollback on failure, cancellation or a dropped task), stacked, re-applied over pages arriving meanwhile, never in the history; protocol + GPUI + end-to-end |
-| Live props | ✅ | Pusher protocol (Reverb), `/broadcasting/auth` with the session, reconnection, throttled reloads; contract tests over a real WebSocket + GPUI + end-to-end. Presence member events and encrypted payloads aren't decoded (events still trigger reloads) |
+| Live props | ✅ | Pusher protocol (Reverb), `/broadcasting/auth` with the session, reconnection, throttled reloads; contract tests over a real WebSocket + GPUI + end-to-end. Presence members (`Here`/`Joining`/`Leaving`) and `private-encrypted-` channels (shared secret, XSalsa20-Poly1305); channels joined by the app on top of the live props. No client events |
 | History encryption | 🟡 | History is memory-only, so nothing sensitive is persisted. No encrypted persistence. Don't claim full support |
 | Big integers | ✅ | With `preserveBigIntegers`, `{"$bigint": ...}` markers in props and flash become numbers when the page is parsed; beyond 64 bits they stay markers, read with `protocol::big_integer`; unit + contract |
 
@@ -71,7 +71,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 
 | Item | Status |
 |---|---|
-| Server compatibility tests | ✅ 17 contract tests (HTTP and WebSocket) |
+| Server compatibility tests | ✅ 19 contract tests (HTTP and WebSocket) |
 | GPUI tests | ✅ 12 tests + 3 end-to-end tests of the kitchen sink |
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
@@ -89,8 +89,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 ## Known limitations
 
 - **Realtime**: the demo backend's WebSocket server is a stand-in for Reverb (Pusher protocol, Laravel
-  signatures). The client hasn't been run against a real Reverb yet. Presence member events and
-  `private-encrypted-` payloads aren't decoded.
+  signatures, presence, encrypted channels). The client hasn't been run against a real Reverb yet.
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
   repository patches it (`vendor/xattr`).
 - **Rendering not checked visually**: the container used for development has no usable Vulkan presentation

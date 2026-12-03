@@ -5,6 +5,10 @@
 //! `channel`, and `data`, which servers usually send as a JSON-encoded
 //! string. [`parse`] decodes it either way.
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use crypto_secretbox::aead::{Aead, KeyInit};
+use crypto_secretbox::{Key, Nonce, XSalsa20Poly1305};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -36,6 +40,22 @@ pub enum Incoming {
     SubscriptionSucceeded {
         /// The channel.
         channel: String,
+        /// On presence channels, the members already there.
+        members: Vec<Member>,
+    },
+    /// Someone joined a presence channel.
+    MemberAdded {
+        /// The channel.
+        channel: String,
+        /// The new member.
+        member: Member,
+    },
+    /// Someone left a presence channel.
+    MemberRemoved {
+        /// The channel.
+        channel: String,
+        /// The member's id.
+        id: String,
     },
     /// A subscription was refused.
     SubscriptionError {
@@ -57,6 +77,16 @@ pub struct BroadcastEvent {
     pub event: String,
     /// The payload. On `private-encrypted-` channels it stays encrypted.
     pub data: Value,
+}
+
+/// A member of a presence channel: what the backend's channel
+/// authorization callback returned for that user.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Member {
+    /// The user id (`user_id`), as a string even when the server sends a number.
+    pub id: String,
+    /// The user info (`user_info`): name, avatar...
+    pub info: Value,
 }
 
 /// What the client should do after a `pusher:error`.
@@ -93,6 +123,17 @@ pub struct ChannelAuth {
     /// The member data of a presence channel, forwarded as-is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_data: Option<String>,
+    /// The key of a `private-encrypted-` channel, base64-encoded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_secret: Option<String>,
+}
+
+impl ChannelAuth {
+    /// The decoded key of a `private-encrypted-` channel.
+    pub fn secret_key(&self) -> Option<[u8; 32]> {
+        let bytes = BASE64.decode(self.shared_secret.as_deref()?).ok()?;
+        bytes.try_into().ok()
+    }
 }
 
 #[derive(Deserialize)]
@@ -137,7 +178,23 @@ pub fn parse(text: &str) -> Result<Incoming, ParseError> {
         },
         "pusher:ping" => Incoming::Ping,
         "pusher:pong" => Incoming::Pong,
-        "pusher_internal:subscription_succeeded" => Incoming::SubscriptionSucceeded { channel },
+        "pusher_internal:subscription_succeeded" => Incoming::SubscriptionSucceeded {
+            channel,
+            members: presence_members(&data),
+        },
+        "pusher_internal:member_added" => Incoming::MemberAdded {
+            channel,
+            member: Member {
+                id: user_id(&data["user_id"])
+                    .ok_or_else(|| ParseError("member_added without a user id".into()))?,
+                info: data.get("user_info").cloned().unwrap_or(Value::Null),
+            },
+        },
+        "pusher_internal:member_removed" => Incoming::MemberRemoved {
+            channel,
+            id: user_id(&data["user_id"])
+                .ok_or_else(|| ParseError("member_removed without a user id".into()))?,
+        },
         "pusher:subscription_error" => Incoming::SubscriptionError {
             channel,
             message: match &data {
@@ -156,6 +213,71 @@ pub fn parse(text: &str) -> Result<Incoming, ParseError> {
             data,
         }),
     })
+}
+
+/// The members listed by a presence channel's `subscription_succeeded`, in
+/// the order of `presence.ids`.
+fn presence_members(data: &Value) -> Vec<Member> {
+    let presence = &data["presence"];
+    let hash = presence["hash"].as_object();
+    let ids: Vec<String> = match presence["ids"].as_array() {
+        Some(ids) => ids.iter().filter_map(user_id).collect(),
+        None => hash
+            .map(|hash| hash.keys().cloned().collect())
+            .unwrap_or_default(),
+    };
+    ids.into_iter()
+        .map(|id| Member {
+            info: hash
+                .and_then(|hash| hash.get(&id))
+                .cloned()
+                .unwrap_or(Value::Null),
+            id,
+        })
+        .collect()
+}
+
+/// Laravel sends user ids as numbers, other servers as strings.
+fn user_id(value: &Value) -> Option<String> {
+    match value {
+        Value::String(id) => Some(id.clone()),
+        Value::Number(id) => Some(id.to_string()),
+        _ => None,
+    }
+}
+
+/// Decrypt the payload of an event on a `private-encrypted-` channel:
+/// `{"ciphertext": ..., "nonce": ...}`, a NaCl secretbox (XSalsa20-Poly1305)
+/// under the channel's shared secret, like pusher-js.
+pub fn decrypt(data: &Value, key: &[u8; 32]) -> Result<Value, String> {
+    let field = |name: &str| {
+        data.get(name)
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("an encrypted payload needs `{name}`"))
+            .and_then(|text| BASE64.decode(text).map_err(|error| error.to_string()))
+    };
+    let nonce = field("nonce")?;
+    if nonce.len() != 24 {
+        return Err("the nonce must be 24 bytes".into());
+    }
+    let plain = XSalsa20Poly1305::new(Key::from_slice(key))
+        .decrypt(Nonce::from_slice(&nonce), field("ciphertext")?.as_slice())
+        .map_err(|_| "the payload can't be decrypted with the channel's key".to_owned())?;
+    let text = String::from_utf8(plain).map_err(|error| error.to_string())?;
+    Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+}
+
+/// Encrypt a payload for a `private-encrypted-` channel (servers and tests).
+pub fn encrypt(data: &Value, key: &[u8; 32], nonce: &[u8; 24]) -> Value {
+    let sealed = XSalsa20Poly1305::new(Key::from_slice(key))
+        .encrypt(Nonce::from_slice(nonce), data.to_string().as_bytes())
+        .expect("XSalsa20-Poly1305 encrypts any payload");
+    json!({ "ciphertext": BASE64.encode(sealed), "nonce": BASE64.encode(nonce) })
+}
+
+/// Whether events on a channel are end-to-end encrypted.
+pub fn is_encrypted(channel: &str) -> bool {
+    channel.starts_with("private-encrypted-")
 }
 
 /// `data` is usually a JSON document encoded as a string.
@@ -255,10 +377,66 @@ mod tests {
     }
 
     #[test]
+    fn decodes_presence_members() {
+        let message = parse(r#"{"event":"pusher_internal:subscription_succeeded","channel":"presence-room","data":"{\"presence\":{\"ids\":[\"2\",1],\"hash\":{\"1\":{\"name\":\"Ada\"},\"2\":{\"name\":\"Alan\"}},\"count\":2}}"}"#).unwrap();
+        assert_eq!(
+            message,
+            Incoming::SubscriptionSucceeded {
+                channel: "presence-room".into(),
+                members: vec![
+                    Member {
+                        id: "2".into(),
+                        info: json!({ "name": "Alan" })
+                    },
+                    Member {
+                        id: "1".into(),
+                        info: json!({ "name": "Ada" })
+                    },
+                ],
+            }
+        );
+        assert_eq!(
+            parse(r#"{"event":"pusher_internal:member_added","channel":"presence-room","data":"{\"user_id\":3,\"user_info\":{\"name\":\"Grace\"}}"}"#).unwrap(),
+            Incoming::MemberAdded {
+                channel: "presence-room".into(),
+                member: Member { id: "3".into(), info: json!({ "name": "Grace" }) },
+            }
+        );
+        assert_eq!(
+            parse(r#"{"event":"pusher_internal:member_removed","channel":"presence-room","data":"{\"user_id\":\"3\"}"}"#).unwrap(),
+            Incoming::MemberRemoved { channel: "presence-room".into(), id: "3".into() }
+        );
+        // Private channels succeed without members.
+        assert_eq!(
+            parse(r#"{"event":"pusher_internal:subscription_succeeded","channel":"private-a","data":"{}"}"#).unwrap(),
+            Incoming::SubscriptionSucceeded { channel: "private-a".into(), members: vec![] }
+        );
+    }
+
+    #[test]
+    fn decrypts_encrypted_payloads() {
+        let key = [7; 32];
+        let sealed = encrypt(&json!({ "id": 1 }), &key, &[9; 24]);
+        assert_eq!(decrypt(&sealed, &key), Ok(json!({ "id": 1 })));
+        assert!(decrypt(&sealed, &[8; 32]).is_err());
+        assert!(decrypt(&json!({ "nonce": "AA==" }), &key).is_err());
+
+        let auth = ChannelAuth {
+            auth: "key:sig".into(),
+            channel_data: None,
+            shared_secret: Some(BASE64.encode(key)),
+        };
+        assert_eq!(auth.secret_key(), Some(key));
+        assert!(is_encrypted("private-encrypted-orders.1"));
+        assert!(!is_encrypted("private-orders.1"));
+    }
+
+    #[test]
     fn encodes_subscriptions() {
         let auth = ChannelAuth {
             auth: "key:sig".into(),
             channel_data: Some(r#"{"user_id":1}"#.into()),
+            shared_secret: None,
         };
         let frame: Value = serde_json::from_str(&subscribe("presence-room", Some(&auth))).unwrap();
         assert_eq!(

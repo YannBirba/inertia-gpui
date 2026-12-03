@@ -27,7 +27,9 @@ keyring = ["dep:keyring"]
 
 [dependencies]
 aes-gcm = "0.10"
+base64 = "0.22"
 cookie_store = { version = "0.22", default-features = false, features = ["serde_json"] }
+crypto_secretbox = "0.1"
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 futures-timer = "3"
 indexmap = { version = "2", features = ["serde"] }
