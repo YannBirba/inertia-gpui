@@ -1,5 +1,8 @@
 # inertia-gpui
 
+[![crates.io](https://img.shields.io/crates/v/inertia-gpui.svg)](https://crates.io/crates/inertia-gpui)
+[![docs.rs](https://img.shields.io/docsrs/inertia-gpui)](https://docs.rs/inertia-gpui)
+
 A native Rust client for the [Inertia.js](https://inertiajs.com) **v3** protocol, with an adapter for
 [GPUI](https://www.gpui.rs).
 
@@ -12,7 +15,7 @@ GPUI views  ◀──  inertia-gpui (registry · client · props merge · transp
 ```
 
 **Documentation: [yannbirba.github.io/inertia-gpui](https://yannbirba.github.io/inertia-gpui/)** (guide and API
-reference). The design is described in [docs/RFC-001.md](docs/RFC-001.md), and what's implemented is listed in
+reference). On crates.io: [`inertia-gpui`](https://crates.io/crates/inertia-gpui). The design is described in [docs/RFC-001.md](docs/RFC-001.md), and what's implemented is listed in
 [docs/STATUS.md](docs/STATUS.md).
 
 ## Quick start
