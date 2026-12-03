@@ -11,6 +11,7 @@
 
 pub mod cookies;
 pub mod redirects;
+pub mod storage;
 pub mod uploads;
 
 #[cfg(feature = "reqwest")]
@@ -26,6 +27,7 @@ use url::Url;
 pub use client::ReqwestTransport;
 pub use cookies::CookieJar;
 pub use redirects::RedirectPolicy;
+pub use storage::{CookieStorage, EncryptedFile};
 pub use uploads::{FilePart, FormData, FormValue};
 
 /// An HTTP method.

@@ -45,7 +45,8 @@ use inertia::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tower_sessions::{MemoryStore, Session, SessionManagerLayer};
+use tower_sessions::cookie::time::Duration;
+use tower_sessions::{Expiry, MemoryStore, Session, SessionManagerLayer};
 
 pub use broadcast::{APP_KEY, Broadcaster};
 
@@ -143,7 +144,13 @@ pub fn app_with(broadcaster: Broadcaster) -> Router {
         .with_state(state)
         .layer(InertiaLayer::new(Config::new().version(VERSION)))
         .layer(middleware::from_fn(csrf))
-        .layer(SessionManagerLayer::new(MemoryStore::default()).with_secure(false))
+        .layer(
+            SessionManagerLayer::new(MemoryStore::default())
+                .with_secure(false)
+                // Laravel's default `SESSION_LIFETIME`: a cookie that
+                // outlives the window, kept by clients that persist cookies.
+                .with_expiry(Expiry::OnInactivity(Duration::minutes(120))),
+        )
 }
 
 /// Serve the demo application.
