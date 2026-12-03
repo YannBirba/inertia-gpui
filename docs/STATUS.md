@@ -96,6 +96,9 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
   hasn't been tried yet.
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
   repository patches it (`vendor/xattr`).
-- **Rendering not checked visually**: the container used for development has no usable Vulkan presentation
-  (GPUI's own `hello_world` renders black under Xvfb). The example is verified through GPUI's test harness
-  against the real backend, not by screenshots.
+- **Rendering not checked visually**: the container used for development can't show GPUI frames. Under Xvfb
+  with Mesa's lavapipe (software Vulkan), GPUI loads the driver, maps its 900×640 window (32-bit ARGB visual)
+  and renders, but captures of the window and of the screen are uniformly black, even with Mesa's software
+  presentation forced (`MESA_VK_WSI_DEBUG=sw`). The example is verified through GPUI's test harness against
+  the real backend, and the release binaries build on Linux, macOS and Windows, but nobody has looked at
+  them here: try a release binary on a desktop
