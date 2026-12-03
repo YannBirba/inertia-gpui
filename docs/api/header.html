@@ -1,0 +1,154 @@
+<!-- Injected into the API reference (rustdoc --html-in-header): the site's palette and type. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root, :root.sans-serif {
+  --font-family: "IBM Plex Sans", system-ui, sans-serif !important;
+  --font-family-code: "IBM Plex Mono", ui-monospace, monospace !important;
+}
+#crate-search, h1, h2, h3, h4, h5, h6, .sidebar, rustdoc-topbar, .search-input, .search-results .result-name,
+.item-table dt > a, .out-of-band, .sub-heading, span.since, a.src, rustdoc-toolbar, summary.hideme,
+.scraped-example-list, .rustdoc-breadcrumbs, .search-switcher, ul.all-items, .deprecated-count {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+body { -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4, .main-heading h1 { font-weight: 600; }
+.main-heading h1 { letter-spacing: -0.01em; }
+.docblock pre, .item-decl pre, .example-wrap pre { border-radius: 8px; }
+.docblock code, .item-table code { border-radius: 4px; }
+.sidebar-crate h2 a { font-weight: 600; }
+.inertia-site { display: flex; gap: 12px; padding: 0 24px 12px; font-size: 14px; }
+.inertia-site a { color: var(--sidebar-link-color); text-decoration: none; transition: color .15s ease; }
+.inertia-site a:hover { color: var(--link-color); }
+
+:root[data-theme="light"], :root:not([data-theme]) {
+  --main-background-color: #f7f6f3;
+  --main-color: #2b2a27;
+  --settings-input-color: #b9400f;
+  --sidebar-background-color: #efede8;
+  --sidebar-background-color-hover: #e6e3dc;
+  --sidebar-border-color: rgba(28, 27, 25, .1);
+  --sidebar-current-link-background-color: #f7f6f3;
+  --code-block-background-color: #efede8;
+  --headings-border-bottom-color: rgba(28, 27, 25, .1);
+  --border-color: rgba(28, 27, 25, .12);
+  --button-background-color: #ffffff;
+  --right-side-color: #77736b;
+  --code-attribute-color: #77736b;
+  --search-input-focused-border-color: #b9400f;
+  --warning-border-color: #b9400f;
+  --type-link-color: #3f6a58;
+  --trait-link-color: #7a5c1e;
+  --assoc-item-link-color: #b9400f;
+  --function-link-color: #b9400f;
+  --macro-link-color: #3f6a58;
+  --keyword-link-color: #4a4843;
+  --attribute-link-color: #4a4843;
+  --mod-link-color: #4a4843;
+  --link-color: #b9400f;
+  --sidebar-link-color: #4a4843;
+  --search-result-link-focus-background-color: #e6e3dc;
+  --search-tab-button-selected-border-top-color: #b9400f;
+  --search-tab-button-selected-background: #f7f6f3;
+  --search-tab-button-not-selected-background: #efede8;
+  --search-tab-button-not-selected-border-top-color: #efede8;
+  --stab-background-color: #f3ebd9;
+  --code-highlight-kw-color: #b9400f;
+  --code-highlight-kw-2-color: #3f6a58;
+  --code-highlight-lifetime-color: #7a5c1e;
+  --code-highlight-prelude-color: #3f6a58;
+  --code-highlight-prelude-val-color: #b9400f;
+  --code-highlight-number-color: #b9400f;
+  --code-highlight-string-color: #7a5c1e;
+  --code-highlight-literal-color: #b9400f;
+  --code-highlight-attribute-color: #77736b;
+  --code-highlight-self-color: #b9400f;
+  --code-highlight-macro-color: #3f6a58;
+  --code-highlight-question-mark-color: #b9400f;
+  --code-highlight-comment-color: #8d897f;
+  --code-highlight-doc-comment-color: #77736b;
+  --src-line-numbers-span-color: #a19d94;
+  --src-line-number-highlighted-background-color: #f3e3d6;
+  --target-background-color: #f3e3d6;
+  --target-border-color: #b9400f;
+  --table-alt-row-background-color: #efede8;
+  --codeblock-link-background: #e6e3dc;
+  --src-sidebar-background-selected: #f7f6f3;
+  --src-sidebar-background-hover: #e6e3dc;
+  --sidebar-resizer-hover: #d98a62;
+  --sidebar-resizer-active: #b9400f;
+}
+
+:root[data-theme="dark"] {
+  --main-background-color: #141312;
+  --main-color: #d6d3cc;
+  --settings-input-color: #ea7a45;
+  --sidebar-background-color: #1b1a18;
+  --sidebar-background-color-hover: #2a2926;
+  --sidebar-border-color: rgba(237, 235, 230, .09);
+  --sidebar-current-link-background-color: #2a2926;
+  --code-block-background-color: #1b1a18;
+  --headings-border-bottom-color: rgba(237, 235, 230, .09);
+  --border-color: rgba(237, 235, 230, .12);
+  --button-background-color: #1b1a18;
+  --right-side-color: #8d897f;
+  --code-attribute-color: #8d897f;
+  --search-input-focused-border-color: #ea7a45;
+  --warning-border-color: #ea7a45;
+  --type-link-color: #a9c4b6;
+  --trait-link-color: #cdb98e;
+  --assoc-item-link-color: #e5946a;
+  --function-link-color: #e5946a;
+  --macro-link-color: #a9c4b6;
+  --keyword-link-color: #bdb9b0;
+  --attribute-link-color: #bdb9b0;
+  --mod-link-color: #bdb9b0;
+  --link-color: #ea7a45;
+  --sidebar-link-color: #bdb9b0;
+  --search-result-link-focus-background-color: #2a2926;
+  --search-tab-button-selected-border-top-color: #ea7a45;
+  --search-tab-button-selected-background: #141312;
+  --search-tab-button-not-selected-background: #1b1a18;
+  --search-tab-button-not-selected-border-top-color: #1b1a18;
+  --stab-background-color: #2e2618;
+  --code-highlight-kw-color: #e5946a;
+  --code-highlight-kw-2-color: #a9c4b6;
+  --code-highlight-lifetime-color: #cdb98e;
+  --code-highlight-prelude-color: #a9c4b6;
+  --code-highlight-prelude-val-color: #e5946a;
+  --code-highlight-number-color: #e5946a;
+  --code-highlight-string-color: #cdb98e;
+  --code-highlight-literal-color: #e5946a;
+  --code-highlight-attribute-color: #8b877e;
+  --code-highlight-self-color: #e5946a;
+  --code-highlight-macro-color: #a9c4b6;
+  --code-highlight-question-mark-color: #e5946a;
+  --code-highlight-comment-color: #8b877e;
+  --code-highlight-doc-comment-color: #a19d94;
+  --src-line-numbers-span-color: #6b675f;
+  --src-line-number-highlighted-background-color: #3a2a20;
+  --target-background-color: #3a2a20;
+  --target-border-color: #ea7a45;
+  --table-alt-row-background-color: #1b1a18;
+  --codeblock-link-background: #2a2926;
+  --src-sidebar-background-selected: #2a2926;
+  --src-sidebar-background-hover: #2a2926;
+  --sidebar-resizer-hover: #b9400f;
+  --sidebar-resizer-active: #ea7a45;
+}
+</style>
+<script>
+// Links back to the site, under the crate name in the sidebar.
+document.addEventListener("DOMContentLoaded", function () {
+  var crate = document.querySelector(".sidebar .sidebar-crate");
+  if (!crate || document.querySelector(".inertia-site")) return;
+  var vars = document.querySelector('meta[name="rustdoc-vars"]');
+  var root = (vars && vars.dataset.rootPath) || "./";
+  var site = root + "../";
+  var nav = document.createElement("div");
+  nav.className = "inertia-site";
+  nav.innerHTML = '<a href="' + site + '">Home</a><a href="' + site + 'guide/introduction.html">Guide</a><a href="https://github.com/YannBirba/inertia-gpui">GitHub</a>';
+  crate.insertAdjacentElement("afterend", nav);
+});
+</script>

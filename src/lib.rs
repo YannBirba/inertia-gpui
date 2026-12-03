@@ -17,7 +17,7 @@
 //! | [`props`] | Merge engine, deferred props, dotted paths |
 //! | [`navigation`] | The [`Client`]: visits, history, cancellation |
 //! | [`forms`] | Form state and validation errors |
-//! | [`realtime`] | Live props subscription planning |
+//! | [`realtime`] | Live props: Pusher protocol, Reverb client, subscriptions |
 //! | `gpui` (feature `gpui`) | Page registry and view lifecycle |
 //!
 //! ```no_run
@@ -34,6 +34,10 @@
 //! ```
 
 #![warn(missing_docs)]
+#![doc(
+    html_logo_url = "https://yannbirba.github.io/inertia-gpui/logo.svg",
+    html_favicon_url = "https://yannbirba.github.io/inertia-gpui/logo.svg"
+)]
 
 pub mod forms;
 pub mod navigation;
