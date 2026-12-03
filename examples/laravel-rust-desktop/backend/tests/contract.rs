@@ -7,7 +7,7 @@ use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use futures::executor::block_on;
 use inertia_gpui::navigation::VersionPolicy;
-use inertia_gpui::realtime::LiveSubscriptions;
+use inertia_gpui::realtime::{LiveSubscriptions, PresenceChange};
 use inertia_gpui::realtime::{Realtime, RealtimeConfig, RealtimeEvent, TungsteniteConnector};
 use inertia_gpui::transport::{EncryptedFile, ReqwestTransport};
 use inertia_gpui::{
@@ -425,6 +425,103 @@ fn live_props_are_pushed_over_a_real_websocket() {
     let reloaded = page(block_on(client.reload(options)));
     assert_eq!(reloaded.page.component, "Live");
     assert_eq!(reloaded.page.props["order"]["status"], "shipped");
+}
+
+fn sign_in_as(client: &Client, email: &str) {
+    visit(client, "/login", VisitOptions::get());
+    visit(
+        client,
+        "/login",
+        VisitOptions::post(json!({ "email": email })),
+    );
+}
+
+/// The next event that isn't a connection or subscription notice.
+fn next_change(events: &mut UnboundedReceiver<RealtimeEvent>) -> RealtimeEvent {
+    loop {
+        match next_event(events) {
+            RealtimeEvent::Connected { .. } | RealtimeEvent::Subscribed { .. } => continue,
+            other => return other,
+        }
+    }
+}
+
+#[test]
+fn presence_channels_list_who_joins_and_leaves() {
+    let addr = server_with(Broadcaster::default());
+    let base = format!("http://{addr}");
+    let ada = Client::connect(&base).unwrap();
+    sign_in_as(&ada, "ada@example.test");
+    let alan = Client::connect(&base).unwrap();
+    sign_in_as(&alan, "alan@example.test");
+
+    let (ada_realtime, mut ada_events) = listen(addr, &ada);
+    ada_realtime.join("presence-orders.1");
+    let RealtimeEvent::Presence {
+        channel,
+        change: PresenceChange::Here(members),
+    } = next_change(&mut ada_events)
+    else {
+        panic!("expected the members");
+    };
+    assert_eq!(channel, "presence-orders.1");
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].id, "ada@example.test");
+    assert_eq!(members[0].info["email"], "ada@example.test");
+
+    let (alan_realtime, mut alan_events) = listen(addr, &alan);
+    alan_realtime.join("presence-orders.1");
+    let RealtimeEvent::Presence {
+        change: PresenceChange::Here(members),
+        ..
+    } = next_change(&mut alan_events)
+    else {
+        panic!("expected the members");
+    };
+    let mut ids: Vec<_> = members.iter().map(|member| member.id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["ada@example.test", "alan@example.test"]);
+    assert!(matches!(
+        next_change(&mut ada_events),
+        RealtimeEvent::Presence { change: PresenceChange::Joining(member), .. } if member.id == "alan@example.test"
+    ));
+
+    alan_realtime.leave("presence-orders.1");
+    assert!(matches!(
+        next_change(&mut ada_events),
+        RealtimeEvent::Presence { change: PresenceChange::Leaving(member), .. }
+            if member.id == "alan@example.test" && member.info["email"] == "alan@example.test"
+    ));
+}
+
+#[test]
+fn encrypted_channels_are_decrypted_with_the_shared_secret() {
+    let broadcaster = Broadcaster::default();
+    let addr = server_with(broadcaster.clone());
+    let client = Client::connect(&format!("http://{addr}")).unwrap();
+    sign_in(&client);
+
+    let (realtime, mut events) = listen(addr, &client);
+    realtime.join("private-encrypted-orders.1");
+    assert!(matches!(
+        next_event(&mut events),
+        RealtimeEvent::Connected { .. }
+    ));
+    assert!(matches!(
+        next_event(&mut events),
+        RealtimeEvent::Subscribed { .. }
+    ));
+
+    broadcaster.broadcast(
+        "private-encrypted-orders.1",
+        "App\\Events\\OrderUpdated",
+        json!({ "id": 1, "status": "shipped" }),
+    );
+    let RealtimeEvent::Broadcast(event) = next_event(&mut events) else {
+        panic!("expected a broadcast");
+    };
+    // The server only relayed ciphertext; the client decrypted it.
+    assert_eq!(event.data, json!({ "id": 1, "status": "shipped" }));
 }
 
 #[test]

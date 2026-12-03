@@ -3,8 +3,11 @@
 //! `POST /broadcasting/auth` signs private and presence channels like
 //! Laravel does (HMAC-SHA256 of `socket_id:channel[:channel_data]`).
 //!
-//! It's enough for the demo and the tests: no presence member events, no
-//! client events, no encrypted channels.
+//! Presence channels list their members and announce arrivals and
+//! departures; `private-encrypted-` channels get a shared secret derived
+//! like Laravel's Pusher broadcaster (SHA-256 of the channel name and a
+//! master key) and their payloads are sealed with it (NaCl secretbox). No
+//! client events, no webhooks.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,16 +18,22 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use crypto_secretbox::XSalsa20Poly1305;
+use crypto_secretbox::aead::{Aead, AeadCore, OsRng};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 use tower_sessions::Session;
 
 /// The application key clients connect with (`REVERB_APP_KEY`).
 pub const APP_KEY: &str = "demo-key";
 const APP_SECRET: &str = "demo-secret";
+/// `PUSHER_ENCRYPTION_MASTER_KEY`: the root of encrypted channels' secrets.
+const ENCRYPTION_MASTER_KEY: &[u8] = b"demo-encryption-master-key-32byt";
 
 /// The connected sockets and their channels.
 #[derive(Clone, Default)]
@@ -36,11 +45,27 @@ pub struct Broadcaster {
 struct Connection {
     sender: mpsc::UnboundedSender<String>,
     channels: HashSet<String>,
+    /// On presence channels: this socket's member (`user_id`, `user_info`).
+    members: HashMap<String, (Value, Value)>,
 }
 
 impl Broadcaster {
-    /// Send an event to every socket subscribed to `channel`.
+    /// Send an event to every socket subscribed to `channel`. On
+    /// `private-encrypted-` channels the payload is sealed with the
+    /// channel's secret, like Laravel's broadcaster does.
     pub fn broadcast(&self, channel: &str, event: &str, data: Value) {
+        let data = if channel.starts_with("private-encrypted-") {
+            let cipher = <XSalsa20Poly1305 as crypto_secretbox::KeyInit>::new(
+                &shared_secret(channel).into(),
+            );
+            let nonce = XSalsa20Poly1305::generate_nonce(&mut OsRng);
+            let sealed = cipher
+                .encrypt(&nonce, data.to_string().as_bytes())
+                .expect("any payload encrypts");
+            json!({ "ciphertext": BASE64.encode(sealed), "nonce": BASE64.encode(nonce) })
+        } else {
+            data
+        };
         let frame =
             json!({ "event": event, "channel": channel, "data": data.to_string() }).to_string();
         for connection in self.sockets.lock().unwrap().values() {
@@ -59,6 +84,15 @@ impl Broadcaster {
             .filter(|connection| connection.channels.contains(channel))
             .count()
     }
+}
+
+/// An encrypted channel's secret: SHA-256 of the channel name and the
+/// master key, like `pusher-php-server`.
+fn shared_secret(channel: &str) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    hash.update(channel.as_bytes());
+    hash.update(ENCRYPTION_MASTER_KEY);
+    hash.finalize().into()
 }
 
 /// `app_key:signature` for a socket and a channel.
@@ -97,6 +131,7 @@ async fn serve(mut socket: WebSocket, key: String, broadcaster: Broadcaster) {
         Connection {
             sender,
             channels: HashSet::new(),
+            members: HashMap::new(),
         },
     );
 
@@ -126,7 +161,108 @@ async fn serve(mut socket: WebSocket, key: String, broadcaster: Broadcaster) {
         }
     }
 
+    let channels: Vec<String> = broadcaster
+        .sockets
+        .lock()
+        .unwrap()
+        .get(&socket_id)
+        .map(|connection| connection.channels.iter().cloned().collect())
+        .unwrap_or_default();
+    for channel in channels {
+        leave(&broadcaster, &socket_id, &channel);
+    }
     broadcaster.sockets.lock().unwrap().remove(&socket_id);
+}
+
+/// Unsubscribe a socket; on a presence channel, tell the others when the
+/// user has no other socket there.
+fn leave(broadcaster: &Broadcaster, socket_id: &str, channel: &str) {
+    let mut sockets = broadcaster.sockets.lock().unwrap();
+    let Some(connection) = sockets.get_mut(socket_id) else {
+        return;
+    };
+    connection.channels.remove(channel);
+    let Some((user_id, _)) = connection.members.remove(channel) else {
+        return;
+    };
+    let still_here = sockets.values().any(|other| {
+        other
+            .members
+            .get(channel)
+            .is_some_and(|(id, _)| *id == user_id)
+    });
+    if !still_here {
+        let frame = json!({
+            "event": "pusher_internal:member_removed",
+            "channel": channel,
+            "data": json!({ "user_id": user_id }).to_string(),
+        })
+        .to_string();
+        for other in sockets.values() {
+            if other.channels.contains(channel) {
+                let _ = other.sender.send(frame.clone());
+            }
+        }
+    }
+}
+
+/// Subscribe a socket to a presence channel: its member joins, the others
+/// hear about it, and the subscriber gets everyone's list.
+fn join_presence(
+    broadcaster: &Broadcaster,
+    socket_id: &str,
+    channel: &str,
+    channel_data: &str,
+) -> Option<String> {
+    let member: Value = serde_json::from_str(channel_data).ok()?;
+    let user_id = member["user_id"].clone();
+    let user_info = member.get("user_info").cloned().unwrap_or(Value::Null);
+
+    let mut sockets = broadcaster.sockets.lock().unwrap();
+    let already_here = sockets.values().any(|other| {
+        other
+            .members
+            .get(channel)
+            .is_some_and(|(id, _)| *id == user_id)
+    });
+    if !already_here {
+        let frame = json!({
+            "event": "pusher_internal:member_added",
+            "channel": channel,
+            "data": json!({ "user_id": user_id, "user_info": user_info }).to_string(),
+        })
+        .to_string();
+        for other in sockets.values() {
+            if other.channels.contains(channel) {
+                let _ = other.sender.send(frame.clone());
+            }
+        }
+    }
+    let connection = sockets.get_mut(socket_id)?;
+    connection.channels.insert(channel.to_owned());
+    connection
+        .members
+        .insert(channel.to_owned(), (user_id, user_info));
+
+    let mut ids = Vec::new();
+    let mut hash = serde_json::Map::new();
+    for other in sockets.values() {
+        if let Some((id, info)) = other.members.get(channel) {
+            let key = match id {
+                Value::String(id) => id.clone(),
+                other => other.to_string(),
+            };
+            if !hash.contains_key(&key) {
+                ids.push(id.clone());
+                hash.insert(key, info.clone());
+            }
+        }
+    }
+    let presence = json!({ "presence": { "ids": ids, "hash": hash, "count": hash.len() } });
+    Some(
+        json!({ "event": "pusher_internal:subscription_succeeded", "channel": channel, "data": presence.to_string() })
+            .to_string(),
+    )
 }
 
 /// Handle a client frame; returns the answer, if any.
@@ -148,6 +284,14 @@ fn handle(broadcaster: &Broadcaster, socket_id: &str, text: &str) -> Option<Stri
                     );
                 }
             }
+            if channel.starts_with("presence-") {
+                return join_presence(
+                    broadcaster,
+                    socket_id,
+                    channel,
+                    data["channel_data"].as_str().unwrap_or_default(),
+                );
+            }
             if let Some(connection) = broadcaster.sockets.lock().unwrap().get_mut(socket_id) {
                 connection.channels.insert(channel.to_owned());
             }
@@ -157,9 +301,7 @@ fn handle(broadcaster: &Broadcaster, socket_id: &str, text: &str) -> Option<Stri
             )
         }
         "pusher:unsubscribe" => {
-            if let Some(connection) = broadcaster.sockets.lock().unwrap().get_mut(socket_id) {
-                connection.channels.remove(channel);
-            }
+            leave(broadcaster, socket_id, channel);
             None
         }
         _ => None,
@@ -193,6 +335,9 @@ pub async fn authorize(session: Session, Form(request): Form<AuthRequest>) -> Re
     let mut body = json!({ "auth": auth });
     if let Some(data) = channel_data {
         body["channel_data"] = Value::String(data);
+    }
+    if request.channel_name.starts_with("private-encrypted-") {
+        body["shared_secret"] = Value::String(BASE64.encode(shared_secret(&request.channel_name)));
     }
     Json(body).into_response()
 }

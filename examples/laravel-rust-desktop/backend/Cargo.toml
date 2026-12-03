@@ -8,6 +8,8 @@ description = "A demo Inertia backend (inertia-laravel-rust + Axum) for the iner
 [dependencies]
 axum = { version = "0.8", features = ["multipart", "ws"] }
 inertia-laravel-rust = { version = "0.1.1", default-features = false, features = ["axum", "tower-sessions"] }
+base64 = "0.22"
+crypto_secretbox = "0.1"
 hex = "0.4"
 hmac = "0.13"
 sha2 = "0.11"

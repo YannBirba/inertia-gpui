@@ -120,8 +120,11 @@ app.update(cx, |app, cx| app.connect_reverb("wss://ws.example.com", "REVERB_APP_
 
 From then on, `InertiaApp` listens to the channels of each page's live props and reloads the props an event
 refreshes, in the background and throttled. Private and presence channels are authorized through your
-backend's `/broadcasting/auth` with the session's cookies and CSRF token, like Laravel Echo does. Every
-realtime event (broadcasts, refused channels, reconnections) is also published as `InertiaEvent::Realtime`.
+backend's `/broadcasting/auth` with the session's cookies and CSRF token, like Laravel Echo does;
+`private-encrypted-` payloads are decrypted with the channel's shared secret. Every realtime event
+(broadcasts, presence members joining and leaving, refused channels, reconnections) is also published as
+`InertiaEvent::Realtime`. `app.realtime().join("presence-chat")` listens to a channel of the app's own,
+whatever the page.
 
 Without GPUI, `realtime::Realtime` gives you the same connection as a handle, a stream of events and a driver
 future to spawn on any executor.

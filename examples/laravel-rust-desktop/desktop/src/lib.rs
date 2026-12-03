@@ -107,7 +107,7 @@ impl Shell {
                         RealtimeEvent::SubscriptionFailed { channel, error } => {
                             format!("live: {channel} refused ({error})").into()
                         }
-                        RealtimeEvent::Broadcast(_) => return,
+                        RealtimeEvent::Broadcast(_) | RealtimeEvent::Presence { .. } => return,
                     };
                     cx.notify();
                     return;

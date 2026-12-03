@@ -21,8 +21,8 @@ pub mod subscriptions;
 mod websocket;
 
 pub use driver::{Connector, Realtime, RealtimeConfig, RealtimeError, RealtimeEvent, Socket};
-pub use pusher::{BroadcastEvent, ChannelAuth};
-pub use session::PusherSession;
+pub use pusher::{BroadcastEvent, ChannelAuth, Member};
+pub use session::{PresenceChange, PusherSession};
 pub use subscriptions::{LiveSubscriptions, Subscription};
 #[cfg(feature = "websocket")]
 pub use websocket::TungsteniteConnector;

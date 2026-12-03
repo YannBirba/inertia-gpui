@@ -6,9 +6,24 @@
 //! authorize, events to deliver. The driver ([`super::Realtime`]) does the
 //! I/O, which keeps this part deterministic and unit-tested.
 
-use indexmap::IndexMap;
+use std::collections::HashMap;
 
-use super::pusher::{self, BroadcastEvent, ChannelAuth, ErrorKind, Incoming};
+use indexmap::IndexMap;
+use serde_json::Value;
+
+use super::pusher::{self, BroadcastEvent, ChannelAuth, ErrorKind, Incoming, Member};
+
+/// A change of a presence channel's members, named like Laravel Echo's
+/// `here`, `joining` and `leaving` callbacks.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PresenceChange {
+    /// Subscribed: everyone on the channel, this user included.
+    Here(Vec<Member>),
+    /// Someone joined.
+    Joining(Member),
+    /// Someone left.
+    Leaving(Member),
+}
 
 /// Something the driver has to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,8 +48,16 @@ pub enum Action {
         /// The channel.
         channel: String,
     },
-    /// A broadcast event on a subscribed channel.
+    /// A broadcast event on a subscribed channel (decrypted on
+    /// `private-encrypted-` channels).
     Event(BroadcastEvent),
+    /// The members of a presence channel changed.
+    Presence {
+        /// The channel.
+        channel: String,
+        /// What changed.
+        change: PresenceChange,
+    },
     /// A channel couldn't be subscribed to.
     SubscriptionFailed {
         /// The channel.
@@ -73,6 +96,10 @@ pub struct PusherSession {
     socket_id: Option<String>,
     activity_timeout: Option<u64>,
     channels: IndexMap<String, ChannelState>,
+    /// Members of the subscribed presence channels, by id.
+    members: HashMap<String, IndexMap<String, Value>>,
+    /// Keys of the authorized `private-encrypted-` channels.
+    secrets: HashMap<String, [u8; 32]>,
 }
 
 impl PusherSession {
@@ -94,6 +121,22 @@ impl PusherSession {
     /// Whether a channel is subscribed on the current socket.
     pub fn is_subscribed(&self, channel: &str) -> bool {
         self.channels.get(channel) == Some(&ChannelState::Subscribed)
+    }
+
+    /// The members of a subscribed presence channel.
+    pub fn members(&self, channel: &str) -> Vec<Member> {
+        self.members
+            .get(channel)
+            .map(|members| {
+                members
+                    .iter()
+                    .map(|(id, info)| Member {
+                        id: id.clone(),
+                        info: info.clone(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// The channels the page wants.
@@ -119,6 +162,8 @@ impl PusherSession {
             .collect();
         for channel in removed {
             let state = self.channels.shift_remove(&channel);
+            self.members.remove(&channel);
+            self.secrets.remove(&channel);
             if self.socket_id.is_some()
                 && matches!(
                     state,
@@ -156,9 +201,7 @@ impl PusherSession {
             } => {
                 self.socket_id = Some(socket_id.clone());
                 self.activity_timeout = activity_timeout;
-                for state in self.channels.values_mut() {
-                    *state = ChannelState::Idle;
-                }
+                self.forget_socket();
                 let mut actions = vec![Action::Connected { socket_id }];
                 let channels: Vec<String> = self.channels.keys().cloned().collect();
                 for channel in channels {
@@ -168,13 +211,52 @@ impl PusherSession {
             }
             Incoming::Ping => vec![Action::Send(pusher::pong())],
             Incoming::Pong => Vec::new(),
-            Incoming::SubscriptionSucceeded { channel } => match self.channels.get_mut(&channel) {
-                Some(state) => {
-                    *state = ChannelState::Subscribed;
-                    vec![Action::Subscribed { channel }]
+            Incoming::SubscriptionSucceeded { channel, members } => {
+                let Some(state) = self.channels.get_mut(&channel) else {
+                    return Vec::new();
+                };
+                *state = ChannelState::Subscribed;
+                let mut actions = vec![Action::Subscribed {
+                    channel: channel.clone(),
+                }];
+                if channel.starts_with("presence-") {
+                    self.members.insert(
+                        channel.clone(),
+                        members
+                            .iter()
+                            .map(|member| (member.id.clone(), member.info.clone()))
+                            .collect(),
+                    );
+                    actions.push(Action::Presence {
+                        channel,
+                        change: PresenceChange::Here(members),
+                    });
+                }
+                actions
+            }
+            Incoming::MemberAdded { channel, member } => match self.members.get_mut(&channel) {
+                Some(members) => {
+                    members.insert(member.id.clone(), member.info.clone());
+                    vec![Action::Presence {
+                        channel,
+                        change: PresenceChange::Joining(member),
+                    }]
                 }
                 None => Vec::new(),
             },
+            Incoming::MemberRemoved { channel, id } => {
+                match self
+                    .members
+                    .get_mut(&channel)
+                    .and_then(|members| members.shift_remove(&id))
+                {
+                    Some(info) => vec![Action::Presence {
+                        channel,
+                        change: PresenceChange::Leaving(Member { id, info }),
+                    }],
+                    None => Vec::new(),
+                }
+            }
             Incoming::SubscriptionError { channel, message } => self.fail(&channel, message),
             // Reverb reports a refused subscription as error 4009 without
             // naming the channel, and keeps the connection open.
@@ -212,14 +294,30 @@ impl PusherSession {
                     Vec::new()
                 }
             },
-            Incoming::Event(event) => {
-                if self.channels.contains_key(&event.channel)
-                    && !event.event.starts_with("pusher_internal:")
+            Incoming::Event(mut event) => {
+                if !self.channels.contains_key(&event.channel)
+                    || event.event.starts_with("pusher_internal:")
                 {
-                    vec![Action::Event(event)]
-                } else {
-                    Vec::new()
+                    return Vec::new();
                 }
+                if pusher::is_encrypted(&event.channel) {
+                    let Some(key) = self.secrets.get(&event.channel) else {
+                        return Vec::new();
+                    };
+                    match pusher::decrypt(&event.data, key) {
+                        Ok(data) => event.data = data,
+                        Err(error) => {
+                            tracing::warn!(
+                                channel = event.channel,
+                                event = event.event,
+                                error,
+                                "dropping an encrypted event"
+                            );
+                            return Vec::new();
+                        }
+                    }
+                }
+                vec![Action::Event(event)]
             }
         }
     }
@@ -239,6 +337,16 @@ impl PusherSession {
         }
         match auth {
             Ok(auth) => {
+                if pusher::is_encrypted(channel) {
+                    let Some(key) = auth.secret_key() else {
+                        return self.fail(
+                            channel,
+                            "the authorization of an encrypted channel has no valid shared secret"
+                                .into(),
+                        );
+                    };
+                    self.secrets.insert(channel.to_owned(), key);
+                }
                 self.channels
                     .insert(channel.to_owned(), ChannelState::Subscribing);
                 vec![Action::Send(pusher::subscribe(channel, Some(&auth)))]
@@ -250,9 +358,16 @@ impl PusherSession {
     /// The socket closed: every channel is subscribed again on the next one.
     pub fn disconnected(&mut self) {
         self.socket_id = None;
+        self.forget_socket();
+    }
+
+    /// Credentials and members belong to a socket.
+    fn forget_socket(&mut self) {
         for state in self.channels.values_mut() {
             *state = ChannelState::Idle;
         }
+        self.members.clear();
+        self.secrets.clear();
     }
 
     fn start(&mut self, channel: &str) -> Vec<Action> {
@@ -339,6 +454,7 @@ mod tests {
             Ok(ChannelAuth {
                 auth: "key:sig".into(),
                 channel_data: None,
+                shared_secret: None,
             }),
         );
         assert_eq!(
@@ -408,6 +524,7 @@ mod tests {
         let auth = ChannelAuth {
             auth: "k:s".into(),
             channel_data: None,
+            shared_secret: None,
         };
         assert!(
             session
@@ -458,6 +575,7 @@ mod tests {
             Ok(ChannelAuth {
                 auth: "k:bad".into(),
                 channel_data: None,
+                shared_secret: None,
             }),
         );
         assert_eq!(
@@ -467,5 +585,120 @@ mod tests {
                 error: "Connection is unauthorized".into()
             }]
         );
+    }
+
+    fn connected_session(channels: &[&str]) -> PusherSession {
+        let mut session = PusherSession::new();
+        session.set_channels(channels.iter().copied());
+        session.receive(
+            r#"{"event":"pusher:connection_established","data":"{\"socket_id\":\"1.1\"}"}"#,
+        );
+        session
+    }
+
+    #[test]
+    fn presence_channels_track_their_members() {
+        let mut session = connected_session(&["presence-room"]);
+        session.authorized(
+            "1.1",
+            "presence-room",
+            Ok(ChannelAuth {
+                auth: "k:s".into(),
+                channel_data: Some(r#"{"user_id":1}"#.into()),
+                shared_secret: None,
+            }),
+        );
+
+        let actions = session.receive(r#"{"event":"pusher_internal:subscription_succeeded","channel":"presence-room","data":"{\"presence\":{\"ids\":[1],\"hash\":{\"1\":{\"name\":\"Ada\"}},\"count\":1}}"}"#);
+        let ada = Member {
+            id: "1".into(),
+            info: serde_json::json!({ "name": "Ada" }),
+        };
+        assert_eq!(
+            actions[1],
+            Action::Presence {
+                channel: "presence-room".into(),
+                change: PresenceChange::Here(vec![ada.clone()])
+            }
+        );
+
+        let actions = session.receive(r#"{"event":"pusher_internal:member_added","channel":"presence-room","data":"{\"user_id\":2,\"user_info\":{\"name\":\"Alan\"}}"}"#);
+        let alan = Member {
+            id: "2".into(),
+            info: serde_json::json!({ "name": "Alan" }),
+        };
+        assert_eq!(
+            actions,
+            [Action::Presence {
+                channel: "presence-room".into(),
+                change: PresenceChange::Joining(alan.clone())
+            }]
+        );
+        assert_eq!(
+            session.members("presence-room"),
+            [ada.clone(), alan.clone()]
+        );
+
+        // Leaving carries the member's info, remembered from when they joined.
+        let actions = session.receive(r#"{"event":"pusher_internal:member_removed","channel":"presence-room","data":"{\"user_id\":\"2\"}"}"#);
+        assert_eq!(
+            actions,
+            [Action::Presence {
+                channel: "presence-room".into(),
+                change: PresenceChange::Leaving(alan)
+            }]
+        );
+        assert_eq!(session.members("presence-room"), [ada]);
+
+        // Members belong to the socket.
+        session.disconnected();
+        assert!(session.members("presence-room").is_empty());
+    }
+
+    #[test]
+    fn encrypted_channels_deliver_decrypted_events() {
+        use base64::Engine;
+
+        let key = [5; 32];
+        let mut session =
+            connected_session(&["private-encrypted-orders.1", "private-encrypted-other"]);
+        session.authorized(
+            "1.1",
+            "private-encrypted-orders.1",
+            Ok(ChannelAuth {
+                auth: "k:s".into(),
+                channel_data: None,
+                shared_secret: Some(base64::engine::general_purpose::STANDARD.encode(key)),
+            }),
+        );
+        // Without a shared secret, the channel is refused.
+        let refused = session.authorized(
+            "1.1",
+            "private-encrypted-other",
+            Ok(ChannelAuth {
+                auth: "k:s".into(),
+                channel_data: None,
+                shared_secret: None,
+            }),
+        );
+        assert!(matches!(refused[0], Action::SubscriptionFailed { .. }));
+
+        let frame = |data: serde_json::Value| {
+            serde_json::json!({ "event": "OrderUpdated", "channel": "private-encrypted-orders.1", "data": data.to_string() }).to_string()
+        };
+        let sealed = pusher::encrypt(&serde_json::json!({ "status": "shipped" }), &key, &[1; 24]);
+        let actions = session.receive(&frame(sealed));
+        assert_eq!(
+            actions,
+            [Action::Event(BroadcastEvent {
+                channel: "private-encrypted-orders.1".into(),
+                event: "OrderUpdated".into(),
+                data: serde_json::json!({ "status": "shipped" }),
+            })]
+        );
+
+        // Another key: dropped.
+        let forged = pusher::encrypt(&serde_json::json!({ "status": "lost" }), &[6; 32], &[1; 24]);
+        assert!(session.receive(&frame(forged)).is_empty());
     }
 }
