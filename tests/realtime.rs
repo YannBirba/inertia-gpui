@@ -211,3 +211,36 @@ fn refused_authorizations_are_reported() {
         })
     );
 }
+
+#[test]
+fn joined_channels_stay_when_the_page_changes() {
+    let mock = Mock::new();
+    let (_client, realtime, mut events, mut connections) = start(&mock);
+    realtime.set_channels(["orders"]);
+    realtime.join("chat");
+
+    let mut server = within(connections.next()).unwrap();
+    server.send(connected("1.1"));
+    within(events.next());
+    let mut subscribed = vec![receive(&mut server), receive(&mut server)];
+    subscribed.sort_by_key(|frame| frame["data"]["channel"].as_str().unwrap().to_owned());
+    assert_eq!(
+        subscribed,
+        [
+            json!({ "event": "pusher:subscribe", "data": { "channel": "chat" } }),
+            json!({ "event": "pusher:subscribe", "data": { "channel": "orders" } }),
+        ]
+    );
+
+    // Another page without live props: only its channels go.
+    realtime.set_channels(Vec::<String>::new());
+    assert_eq!(
+        receive(&mut server),
+        json!({ "event": "pusher:unsubscribe", "data": { "channel": "orders" } })
+    );
+    realtime.leave("chat");
+    assert_eq!(
+        receive(&mut server),
+        json!({ "event": "pusher:unsubscribe", "data": { "channel": "chat" } })
+    );
+}

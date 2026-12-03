@@ -3,6 +3,7 @@
 //! backend, and reconnection.
 
 use std::future::Future;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -13,7 +14,7 @@ use futures_timer::Delay;
 use url::Url;
 
 use super::pusher::{self, BroadcastEvent, ChannelAuth};
-use super::session::{Action, PusherSession};
+use super::session::{Action, PresenceChange, PusherSession};
 use super::subscriptions::LiveSubscriptions;
 use crate::navigation::Client;
 use crate::protocol::Page;
@@ -123,8 +124,17 @@ pub enum RealtimeEvent {
         /// The channel.
         channel: String,
     },
-    /// A broadcast event on one of the page's channels.
+    /// A broadcast event on one of the page's channels (decrypted on
+    /// `private-encrypted-` channels).
     Broadcast(BroadcastEvent),
+    /// The members of a presence channel changed: everyone on subscribing
+    /// ([`PresenceChange::Here`]), then each arrival and departure.
+    Presence {
+        /// The channel.
+        channel: String,
+        /// What changed.
+        change: PresenceChange,
+    },
     /// A channel was refused (authorization failed...).
     SubscriptionFailed {
         /// The channel.
@@ -148,6 +158,14 @@ enum Command {
 #[derive(Debug, Clone)]
 pub struct Realtime {
     commands: UnboundedSender<Command>,
+    channels: Arc<Mutex<Channels>>,
+}
+
+/// The channels asked for: the followed ones (live props) and the joined ones.
+#[derive(Debug, Default)]
+struct Channels {
+    followed: Vec<String>,
+    joined: Vec<String>,
 }
 
 impl std::fmt::Debug for Command {
@@ -177,16 +195,53 @@ impl Realtime {
         let (commands, receiver) = mpsc::unbounded();
         let (events, events_receiver) = mpsc::unbounded();
         let driver = drive(config, client, connector, receiver, events);
-        (Self { commands }, events_receiver, driver)
+        let realtime = Self {
+            commands,
+            channels: Arc::default(),
+        };
+        (realtime, events_receiver, driver)
     }
 
-    /// Listen to exactly these channels (wire names: `private-orders.1`).
+    /// Listen to these channels (wire names: `private-orders.1`), replacing
+    /// the ones set before. Channels added with [`Realtime::join`] stay.
     pub fn set_channels<I, S>(&self, channels: I)
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        let channels = channels.into_iter().map(Into::into).collect();
+        self.update(|state| state.followed = channels.into_iter().map(Into::into).collect());
+    }
+
+    /// Also listen to a channel, whatever the page: a presence channel
+    /// (`presence-chat`) to know who's online, a channel the app handles
+    /// itself... Until [`Realtime::leave`].
+    pub fn join(&self, channel: impl Into<String>) {
+        let channel = channel.into();
+        self.update(|state| {
+            if !state.joined.contains(&channel) {
+                state.joined.push(channel);
+            }
+        });
+    }
+
+    /// Stop listening to a channel added with [`Realtime::join`].
+    pub fn leave(&self, channel: &str) {
+        self.update(|state| state.joined.retain(|joined| joined != channel));
+    }
+
+    fn update(&self, change: impl FnOnce(&mut Channels)) {
+        let mut state = self
+            .channels
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        change(&mut state);
+        let mut channels = state.followed.clone();
+        for channel in &state.joined {
+            if !channels.contains(channel) {
+                channels.push(channel.clone());
+            }
+        }
+        // Sent under the lock, so concurrent updates arrive in order.
         let _ = self.commands.unbounded_send(Command::Channels(channels));
     }
 
@@ -373,6 +428,14 @@ async fn run_socket(
                 Action::Event(event) => {
                     if events
                         .unbounded_send(RealtimeEvent::Broadcast(event))
+                        .is_err()
+                    {
+                        return Outcome::Stop;
+                    }
+                }
+                Action::Presence { channel, change } => {
+                    if events
+                        .unbounded_send(RealtimeEvent::Presence { channel, change })
                         .is_err()
                     {
                         return Outcome::Stop;
