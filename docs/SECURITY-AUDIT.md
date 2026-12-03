@@ -48,5 +48,5 @@ They go away as GPUI updates.
 ## Not covered
 
 - The `keyring` backends themselves (no Secret Service in CI); they are the `keyring` crate's.
-- Binary signing (macOS notarization, Windows code signing): the release binaries aren't signed yet.
+- The kitchen sink release binaries: a demo, not signed.
 - What the application does with props, links and `InertiaEvent::External`: opening a URL is its decision.
