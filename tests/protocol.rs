@@ -568,6 +568,29 @@ fn prefetched_pages_answer_visits_without_a_request() {
 }
 
 #[test]
+fn mutations_flush_prefetched_pages() {
+    let mock = Mock::new();
+    let a = json!({ "component": "A", "props": {}, "url": "/a", "version": "1" });
+    mock.reply(page(a.clone()));
+    mock.reply(page(
+        json!({ "component": "B", "props": {}, "url": "/b", "version": "1" }),
+    ));
+    mock.reply(page(a));
+    let client = client(&mock);
+
+    block_on(client.prefetch("/a")).unwrap();
+    block_on(client.visit("/b", VisitOptions::post(json!({})))).unwrap();
+    block_on(client.visit("/a", VisitOptions::get())).unwrap();
+
+    assert_eq!(
+        mock.request_count(),
+        3,
+        "the prefetched /a was stale after the POST"
+    );
+    assert_eq!(mock.request(2).url.path(), "/a");
+}
+
+#[test]
 fn get_data_is_sent_as_query_string() {
     let mock = Mock::new();
     mock.reply(page(json!({ "component": "Users/Index", "props": {}, "url": "/users?search=ada", "version": "1" })));

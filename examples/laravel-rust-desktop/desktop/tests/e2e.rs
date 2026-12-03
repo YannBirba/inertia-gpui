@@ -13,17 +13,7 @@ use inertia_gpui_demo_desktop::Shell;
 use inertia_gpui_demo_desktop::pages::{Dashboard, Live, UsersCreate, UsersShow};
 
 fn backend() -> String {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        tokio::runtime::Runtime::new()
-            .unwrap()
-            .block_on(async move {
-                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-                sender.send(listener.local_addr().unwrap()).unwrap();
-                inertia_gpui_demo_backend::serve(listener).await.unwrap();
-            });
-    });
-    format!("http://{}", receiver.recv().unwrap())
+    inertia_gpui_demo_desktop::start_embedded_backend()
 }
 
 /// Let GPUI run until `done`, giving the network time to answer.
@@ -209,5 +199,45 @@ fn live_props_update_the_open_window(cx: &mut TestAppContext) {
     live.update_in(cx, |page, window, cx| page.ship(window, cx));
     wait_until(cx, |cx| {
         live.read_with(cx, |page, _| page.status() == Some("delivered"))
+    });
+}
+
+#[gpui::test]
+fn the_feed_loads_more_posts_into_the_same_view(cx: &mut TestAppContext) {
+    use inertia_gpui_demo_desktop::pages::Feed;
+
+    cx.executor().allow_parking();
+    let client = Client::connect(&backend()).unwrap();
+    let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(client, window, cx));
+    let app = shell.read_with(cx, |shell, _| shell.app.clone());
+    wait_until(cx, is(&app, "Home"));
+
+    app.update_in(cx, |app, window, cx| {
+        app.visit("/feed", VisitOptions::get(), window, cx)
+    });
+    wait_until(cx, is(&app, "Feed"));
+    let feed = app.read_with(cx, |app, _| {
+        app.mounted()
+            .unwrap()
+            .view
+            .clone()
+            .downcast::<Feed>()
+            .unwrap()
+    });
+    feed.read_with(cx, |feed, _| {
+        assert_eq!(feed.posts.len(), 10);
+        assert!(feed.has_more);
+    });
+
+    while feed.read_with(cx, |feed, _| feed.has_more) {
+        let before = feed.read_with(cx, |feed, _| feed.posts.len());
+        feed.update_in(cx, |feed, window, cx| feed.load_more(window, cx));
+        wait_until(cx, |cx| {
+            feed.read_with(cx, |feed, _| feed.posts.len() > before)
+        });
+    }
+    feed.read_with(cx, |feed, _| {
+        assert_eq!(feed.posts.len(), 50);
+        assert_eq!(feed.posts.last().unwrap().title, "Post #50");
     });
 }

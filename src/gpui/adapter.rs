@@ -13,7 +13,9 @@ use serde_json::{Map, Value};
 
 use super::registry::{MountedPage, PageRegistry, RegistryError};
 use crate::forms::Errors;
-use crate::navigation::{Client, PageUpdate, VisitError, VisitOptions, VisitOutcome};
+use crate::navigation::{
+    Client, PageUpdate, ScrollMergeIntent, VisitError, VisitOptions, VisitOutcome,
+};
 use crate::protocol::Page;
 use crate::realtime::{Connector, LiveSubscriptions, Realtime, RealtimeConfig, RealtimeEvent};
 
@@ -254,6 +256,26 @@ impl InertiaApp {
         })
     }
 
+    /// Load the next (`Append`) or previous (`Prepend`) page of an infinite
+    /// scroll prop and merge it into the current page. `None` when there's
+    /// no such page.
+    pub fn load_scroll_page(
+        &mut self,
+        prop: &str,
+        intent: ScrollMergeIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Task<Result<VisitOutcome, VisitError>>> {
+        let load = self.client.load_scroll_page(prop, intent)?;
+        Some(cx.spawn_in(window, async move |this, cx| {
+            let result = load.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.handle(&result, true, window, cx)
+            });
+            result
+        }))
+    }
+
     /// Go back in the history, restoring the previous page without a request.
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(update) = self.client.back() {
@@ -437,6 +459,37 @@ impl Navigator {
                 app.visit_with_result(url, options, window, cx)
             })
             .unwrap_or_else(|_| Task::ready(Err(VisitError::Cancelled)))
+    }
+
+    /// Prefetch a page in the background: a visit to it within the
+    /// prefetch TTL is instant (hover, likely next step...).
+    pub fn prefetch(&self, url: &str, cx: &mut App) {
+        let prefetch = self.client.prefetch(url);
+        cx.background_spawn(async move {
+            if let Err(error) = prefetch.await {
+                tracing::debug!(%error, "prefetch failed");
+            }
+        })
+        .detach();
+    }
+
+    /// Load the next or previous page of an infinite scroll prop (see
+    /// [`InertiaApp::load_scroll_page`]). Returns `false` when there's no
+    /// such page.
+    pub fn load_scroll_page(
+        &self,
+        prop: &str,
+        intent: ScrollMergeIntent,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
+        self.app
+            .update(cx, |app, cx| {
+                app.load_scroll_page(prop, intent, window, cx)
+                    .map(Task::detach)
+                    .is_some()
+            })
+            .unwrap_or(false)
     }
 
     /// Reload the current page in the background.

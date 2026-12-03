@@ -4,10 +4,12 @@ use std::time::Duration;
 
 use gpui::{
     AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, PathPromptOptions,
-    Render, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, rgb,
+    Render, SharedString, StatefulInteractiveElement, Styled, Task, Window, div,
+    prelude::FluentBuilder, px, rgb,
 };
 use inertia_gpui::forms::Form;
 use inertia_gpui::gpui::{InertiaPage, Navigator, Poll};
+use inertia_gpui::navigation::ScrollMergeIntent;
 use inertia_gpui::props::{PropState, prop_state};
 use inertia_gpui::realtime::LiveSubscriptions;
 use inertia_gpui::transport::Method;
@@ -45,19 +47,63 @@ fn page_shell() -> gpui::Div {
     div().flex().flex_col().gap_3().p_6()
 }
 
-// ---------------------------------------------------------------- Home
+// ---------------------------------------------------------------- Home (the tour)
+
+/// What each page of the kitchen sink shows.
+pub const TOUR: &[(&str, &str, &str)] = &[
+    (
+        "/users",
+        "Users",
+        "CRUD without a REST API: validation errors, flash messages, redirects, prefetching",
+    ),
+    (
+        "/dashboard",
+        "Dashboard",
+        "Deferred props loaded after the page, polling, a once prop",
+    ),
+    (
+        "/feed",
+        "Feed",
+        "Infinite scroll: pages merged into the same view, URL kept",
+    ),
+    (
+        "/live",
+        "Live",
+        "Live props over WebSockets (Reverb protocol): updates pushed by the server",
+    ),
+    (
+        "/documents",
+        "Documents",
+        "Multipart uploads with the native file dialog",
+    ),
+    ("/profile", "Profile", "Shared props and the session"),
+    (
+        "/login",
+        "Log in",
+        "Sessions, CSRF, logout clearing the history",
+    ),
+    (
+        "/away",
+        "Away",
+        "An external redirect, opened in your browser",
+    ),
+];
 
 pub struct Home {
     greeting: String,
+    inertia: Navigator,
 }
 
 impl InertiaPage for Home {
-    fn new(page: &Page, _: Navigator, _: &mut Window, _: &mut Context<Self>) -> Self {
+    fn new(page: &Page, inertia: Navigator, _: &mut Window, cx: &mut Context<Self>) -> Self {
+        // The users list is the likely next step: fetch it now, so opening it is instant.
+        inertia.prefetch("/users", cx);
         Self {
             greeting: page
                 .prop("greeting")
                 .and_then(Result::ok)
                 .unwrap_or_default(),
+            inertia,
         }
     }
 }
@@ -69,6 +115,109 @@ impl Render for Home {
             .child(div().text_color(rgb(MUTED)).child(
                 "This window is native GPUI. Every page comes from an Inertia backend: no browser, no HTML, no JavaScript.",
             ))
+            .children(TOUR.iter().map(|(url, name, what)| {
+                let nav = self.inertia.clone();
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(button(
+                        SharedString::from(format!("tour-{name}")),
+                        *name,
+                        move |_, window, cx| nav.visit(url, VisitOptions::get(), window, cx),
+                    ))
+                    .child(div().text_color(rgb(MUTED)).child(*what))
+            }))
+    }
+}
+
+// ---------------------------------------------------------------- Feed (infinite scroll)
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Post {
+    pub id: u64,
+    pub title: String,
+}
+
+pub struct Feed {
+    pub posts: Vec<Post>,
+    pub has_more: bool,
+    inertia: Navigator,
+}
+
+impl Feed {
+    fn read(&mut self, page: &Page) {
+        self.posts = page
+            .prop("posts.data")
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        self.has_more = page
+            .metadata
+            .scroll_props
+            .get("posts")
+            .is_some_and(|scroll| {
+                scroll
+                    .next_page
+                    .as_ref()
+                    .is_some_and(|next| !next.is_null())
+            });
+    }
+
+    /// Load the next page; it's appended to the list.
+    pub fn load_more(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.inertia
+            .load_scroll_page("posts", ScrollMergeIntent::Append, window, cx);
+    }
+}
+
+impl InertiaPage for Feed {
+    fn new(page: &Page, inertia: Navigator, _: &mut Window, _: &mut Context<Self>) -> Self {
+        let mut feed = Self {
+            posts: Vec::new(),
+            has_more: false,
+            inertia,
+        };
+        feed.read(page);
+        feed
+    }
+
+    fn page_updated(&mut self, page: &Page, _: &mut Window, cx: &mut Context<Self>) {
+        self.read(page);
+        cx.notify();
+    }
+}
+
+impl Render for Feed {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity().downgrade();
+        page_shell()
+            .child(title("Feed"))
+            .child(div().text_color(rgb(MUTED)).child(format!(
+                "{} posts loaded. Each page is merged into this view; the URL stays /feed.",
+                self.posts.len()
+            )))
+            .child(
+                div()
+                    .id("posts")
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .max_h(px(320.))
+                    .overflow_y_scroll()
+                    .children(
+                        self.posts
+                            .iter()
+                            .map(|post| div().child(post.title.clone())),
+                    ),
+            )
+            .when(self.has_more, |el| {
+                el.child(button("more", "Load more", move |_, window, cx| {
+                    let _ = this.update(cx, |feed, cx| feed.load_more(window, cx));
+                }))
+            })
+            .when(!self.has_more, |el| {
+                el.child(div().text_color(rgb(MUTED)).child("That's everything."))
+            })
     }
 }
 
@@ -287,9 +436,18 @@ impl Render for Dashboard {
             PropState::Rescued => "Statistics are unavailable.".into(),
             PropState::Missing => "-".into(),
         };
+        let plans: Vec<String> = self
+            .page
+            .prop("plans")
+            .and_then(Result::ok)
+            .unwrap_or_default();
         page_shell()
             .child(title("Dashboard"))
             .child(div().child(stats))
+            .child(div().child(format!("Plans: {}", plans.join(", "))))
+            .child(div().text_sm().text_color(rgb(MUTED)).child(
+                "`plans` is a once prop: sent on the first visit, then remembered by the client.",
+            ))
             .child(
                 div()
                     .text_sm()

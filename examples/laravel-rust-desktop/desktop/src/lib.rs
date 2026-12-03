@@ -3,6 +3,35 @@
 pub mod pages;
 pub mod ui;
 
+/// Start the demo backend in this process, on a free local port, and
+/// return its URL. It runs on its own Tokio runtime until the process ends.
+pub fn start_embedded_backend() -> String {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("demo-backend".into())
+        .spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .expect("a Tokio runtime for the demo backend");
+            runtime.block_on(async move {
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .expect("a free local port");
+                let _ = sender.send(listener.local_addr().expect("a local address"));
+                if let Err(error) = inertia_gpui_demo_backend::serve(listener).await {
+                    eprintln!("the demo backend stopped: {error}");
+                }
+            });
+        })
+        .expect("a thread for the demo backend");
+    format!(
+        "http://{}",
+        receiver.recv().expect("the demo backend's address")
+    )
+}
+
 use gpui::{
     AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Window,
     div, prelude::FluentBuilder, rgb,
@@ -48,6 +77,7 @@ impl Shell {
             .register::<pages::Profile>("Profile")
             .register::<pages::Login>("Auth/Login")
             .register::<pages::Live>("Live")
+            .register::<pages::Feed>("Feed")
             .register::<pages::Documents>("Documents")
             .register::<pages::NotFound>("Errors/NotFound");
 
@@ -134,6 +164,7 @@ impl Render for Shell {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap_2()
                     .p_3()
                     .border_b_1()
@@ -152,6 +183,7 @@ impl Render for Shell {
                     ))
                     .child(link("nav-profile", "Profile", "/profile", app.clone()))
                     .child(link("nav-login", "Log in", "/login", app.clone()))
+                    .child(link("nav-feed", "Feed", "/feed", app.clone()))
                     .child(link("nav-live", "Live", "/live", app.clone()))
                     .child(link(
                         "nav-documents",

@@ -8,11 +8,12 @@ description = "A native GPUI desktop client for the demo Inertia backend"
 [dependencies]
 gpui = "0.2.2"
 inertia-gpui = { path = "../../..", features = ["gpui"] }
+# The kitchen sink binary embeds the demo backend, so it runs on its own.
+inertia-gpui-demo-backend = { path = "../backend" }
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
 gpui = { version = "0.2.2", features = ["test-support"] }
-inertia-gpui-demo-backend = { path = "../backend" }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "net"] }

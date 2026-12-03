@@ -440,3 +440,52 @@ fn live_props_reload_on_broadcast_events(cx: &mut TestAppContext) {
         Some(json!({ "event": "pusher:unsubscribe", "data": { "channel": "users" } }))
     );
 }
+
+fn feed_page(page: u64, next: Option<u64>) -> Value {
+    json!({
+        "component": "Users/Index", "url": "/users", "version": "1",
+        "props": { "errors": {}, "users": [], "posts": { "data": [{ "id": page }] } },
+        "mergeProps": ["posts.data"],
+        "scrollProps": { "posts": { "pageName": "page", "currentPage": page, "nextPage": next, "previousPage": null } },
+    })
+}
+
+#[gpui::test]
+fn infinite_scroll_merges_pages_into_the_same_view(cx: &mut TestAppContext) {
+    let mock = Mock::new();
+    mock.reply(page(feed_page(1, Some(2))));
+    let (app, cx) = setup(cx, &mock);
+    visit(&app, cx, "/users", VisitOptions::get());
+    let view = users_view(&app, cx);
+
+    mock.reply(page(feed_page(2, None)));
+    let loaded = view.update_in(cx, |view, window, cx| {
+        view.inertia.load_scroll_page(
+            "posts",
+            inertia_gpui::navigation::ScrollMergeIntent::Append,
+            window,
+            cx,
+        )
+    });
+    assert!(loaded);
+    cx.run_until_parked();
+
+    assert!(mock.request(1).url.as_str().ends_with("/users?page=2"));
+    let posts = app.read_with(cx, |app, _| {
+        app.client().page().unwrap().props["posts"]["data"].clone()
+    });
+    assert_eq!(posts, json!([{ "id": 1 }, { "id": 2 }]));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.updates, 1, "same view, updated")
+    });
+
+    let more = view.update_in(cx, |view, window, cx| {
+        view.inertia.load_scroll_page(
+            "posts",
+            inertia_gpui::navigation::ScrollMergeIntent::Append,
+            window,
+            cx,
+        )
+    });
+    assert!(!more, "no page after the last one");
+}
