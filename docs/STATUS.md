@@ -24,7 +24,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Page object v3 | ✅ | All server fields, optional fields tolerated |
 | Headers | ✅ | Every header of `header.rs`, names identical |
 | Async HTTP transport | ✅ | `Transport` trait; `ReqwestTransport` on its own Tokio runtime, executor-agnostic futures |
-| Cookies | ✅ | In memory, `Secure`/`Domain`/`Path`/expiry honoured |
+| Cookies | ✅ | `Secure`/`Domain`/`Path`/expiry honoured. In memory, or persisted with `CookieJar::persist_to`: persistent cookies only, `EncryptedFile` (AES-256-GCM, atomic, `0600`) with its key in the OS secure storage (feature `keyring`); unit + contract. The keyring itself is untested here (no Secret Service in CI) |
 | HTTP methods | ✅ | GET (query string), POST/PUT/PATCH/DELETE (JSON or multipart) |
 | Redirects | ✅ | Followed by the client: 301/302/303/307/308, loops, max hops, same origin |
 | `409` + `X-Inertia-Location` / `X-Inertia-Redirect` | ✅ | Same origin → fresh visit; other origin → `External` |
@@ -71,7 +71,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 
 | Item | Status |
 |---|---|
-| Server compatibility tests | ✅ 16 contract tests (HTTP and WebSocket) |
+| Server compatibility tests | ✅ 17 contract tests (HTTP and WebSocket) |
 | GPUI tests | ✅ 12 tests + 3 end-to-end tests of the kitchen sink |
 | Concurrency / cancellation tests | ✅ protocol and GPUI (late responses, released entities) |
 | Logout tests | ✅ contract (`clearHistory`, session) |
@@ -84,15 +84,13 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 ## Next
 
 - **Signed binaries** (macOS notarization, Windows code signing) for the kitchen sink.
-- Encrypted history persistence, cookie persistence (OS secure storage).
+- Encrypted history persistence.
 
 ## Known limitations
 
 - **Realtime**: the demo backend's WebSocket server is a stand-in for Reverb (Pusher protocol, Laravel
   signatures). The client hasn't been run against a real Reverb yet. Presence member events and
   `private-encrypted-` payloads aren't decoded.
-- **Cookie persistence**: cookies live in memory only. Persistence waits for OS secure storage
-  (Keychain, libsecret, Credential Manager).
 - **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`; this
   repository patches it (`vendor/xattr`).
 - **Rendering not checked visually**: the container used for development has no usable Vulkan presentation

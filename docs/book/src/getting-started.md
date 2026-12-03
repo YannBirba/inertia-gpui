@@ -22,6 +22,7 @@ serde_json = "1"
 | `reqwest` | yes | The HTTP transport (reqwest + rustls, on its own Tokio runtime) |
 | `websocket` | yes | The WebSocket connector for live props (tokio-tungstenite + rustls) |
 | `gpui` | no | The GPUI adapter: `InertiaApp`, `PageRegistry`, `Navigator`, `Poll` |
+| `keyring` | no | `EncryptedFile::with_keyring`: the cookie file's key in the OS secure storage |
 
 > **GPUI 0.2.2 on recent Linux**: its `xattr` 0.2.3 dependency no longer builds with recent `libc`
 > releases. If you hit `cannot find value ENOATTR`, copy the repository's

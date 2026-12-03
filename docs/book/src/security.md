@@ -5,10 +5,28 @@ client does about it:
 
 ## Cookies
 
-An in-memory cookie jar honours `Secure`, `Domain`, `Path` and expiry. Cookies aren't written to disk
-yet: persisting them waits for OS secure storage (Keychain, libsecret, Credential Manager), so a restart
-signs the user out. `Client::clear_session` forgets cookies, page, history and prefetched pages (switching
-accounts or environments).
+The cookie jar honours `Secure`, `Domain`, `Path` and expiry. By default it lives in memory, so a restart
+signs the user out. To keep the session between launches, attach a storage:
+
+```rust,ignore
+use inertia_gpui::transport::EncryptedFile;
+
+// Feature `keyring`: the key lives in the Keychain, the Secret Service or the Credential Manager.
+let storage = EncryptedFile::with_keyring(data_dir.join("cookies.bin"), "com.example.admin")?;
+if let Err(error) = client.cookies().persist_to(storage) {
+    tracing::warn!(%error, "starting signed out"); // another key, a damaged file
+}
+```
+
+Like a browser, only persistent cookies are saved (those with `Expires` or `Max-Age`; Laravel's session
+cookie has one, `SESSION_LIFETIME`), never expired ones, and the file is rewritten only when they change.
+`EncryptedFile` encrypts the jar with AES-256-GCM, writes it atomically and, on Unix, readable by the user
+only; the key never touches the disk, the way browsers protect their own cookies. Without the `keyring`
+feature, `EncryptedFile::new(path, key)` takes a key the app keeps itself, and any `CookieStorage` can
+replace it.
+
+`Client::clear_session` forgets cookies (in the storage too), page, history and prefetched pages
+(switching accounts or environments).
 
 ## CSRF
 

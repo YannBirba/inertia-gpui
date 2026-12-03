@@ -9,7 +9,7 @@ use futures::executor::block_on;
 use inertia_gpui::navigation::VersionPolicy;
 use inertia_gpui::realtime::LiveSubscriptions;
 use inertia_gpui::realtime::{Realtime, RealtimeConfig, RealtimeEvent, TungsteniteConnector};
-use inertia_gpui::transport::ReqwestTransport;
+use inertia_gpui::transport::{EncryptedFile, ReqwestTransport};
 use inertia_gpui::{
     Client, ClientConfig, FilePart, PageUpdate, VisitError, VisitOptions, VisitOutcome,
 };
@@ -236,6 +236,44 @@ fn sessions_survive_between_requests_and_logout_clears_the_history() {
     assert!(login.cleared_history);
     assert_eq!(client.history().len(), 1);
     assert_eq!(login.page.props["auth"]["user"], json!(null));
+}
+
+#[test]
+fn a_persisted_session_survives_a_restart() {
+    let addr = server();
+    let directory =
+        std::env::temp_dir().join(format!("inertia-gpui-contract-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let path = directory.join("cookies.bin");
+    let key = EncryptedFile::generate_key();
+    let launch = || {
+        let client = Client::connect(&format!("http://{addr}")).unwrap();
+        client
+            .cookies()
+            .persist_to(EncryptedFile::new(&path, key))
+            .unwrap();
+        client
+    };
+
+    let first = launch();
+    visit(&first, "/login", VisitOptions::get());
+    visit(
+        &first,
+        "/login",
+        VisitOptions::post(json!({ "email": "ada@example.test" })),
+    );
+    drop(first);
+
+    // The app is restarted: the session comes back from the encrypted file.
+    let second = launch();
+    let profile = visit(&second, "/profile", VisitOptions::get());
+    assert_eq!(profile.page.props["auth"]["user"], "ada@example.test");
+
+    // Forgetting the session wipes the file's cookies too.
+    second.clear_session();
+    let third = launch();
+    let profile = visit(&third, "/profile", VisitOptions::get());
+    assert_ne!(profile.page.props["auth"]["user"], "ada@example.test");
 }
 
 #[test]

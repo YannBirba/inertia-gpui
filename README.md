@@ -158,8 +158,9 @@ natively as in a browser.
 - **First visit**: it's an Inertia visit too (`X-Inertia: true`), so the backend returns JSON, not HTML.
 - **Version**: the browser reloads on a version mismatch. A native build can't, so by default the client
   adopts the server's version (`VersionPolicy::Adopt`). Use `VersionPolicy::Strict` to refuse a mismatch.
-- **Cookies and CSRF**: the client keeps an in-memory cookie jar that honours `Secure`, `Domain`, `Path` and
-  expiry. On mutations it sends the `XSRF-TOKEN` cookie back as `X-XSRF-TOKEN`, like Laravel expects. It also
+- **Cookies and CSRF**: the client keeps a cookie jar that honours `Secure`, `Domain`, `Path` and expiry, in
+  memory or persisted between launches (`client.cookies().persist_to(EncryptedFile::with_keyring(..))`: an
+  encrypted file whose key lives in the OS secure storage). On mutations it sends the `XSRF-TOKEN` cookie back as `X-XSRF-TOKEN`, like Laravel expects. It also
   sends `Referer`, which servers use to redirect "back" after a failed validation.
 - **Redirects**: the client follows redirects itself (the transport never does), with loop detection and a
   same-origin policy. `X-Inertia-Location` to another origin becomes an `InertiaEvent::External`. Nothing is
@@ -167,7 +168,7 @@ natively as in a browser.
 - **History**: kept in memory only. Going back restores the snapshot without a request. `clearHistory`
   empties it. Nothing is written to disk, so `encryptHistory` pages never leave memory.
 - **Features**: `reqwest` (HTTP transport) and `websocket` (realtime connector) are on by default; `gpui`
-  adds the adapter. Without the defaults, bring your own `Transport` and `Connector`.
+  adds the adapter, `keyring` the OS secure storage for persisted cookies. Without the defaults, bring your own `Transport` and `Connector`.
 - **Polling** pauses while the window is inactive (the native counterpart of a background tab), unless
   `keep_alive()` is set.
 

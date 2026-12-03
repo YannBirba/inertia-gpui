@@ -22,9 +22,12 @@ reqwest = ["dep:reqwest", "dep:tokio"]
 websocket = ["dep:tokio", "dep:tokio-tungstenite", "tokio/macros"]
 ## The GPUI adapter: page registry, view lifecycle and navigation helpers.
 gpui = ["dep:gpui"]
+## Keep the cookie file's key in the OS secure storage (Keychain, Secret Service, Credential Manager).
+keyring = ["dep:keyring"]
 
 [dependencies]
-cookie_store = { version = "0.22", default-features = false }
+aes-gcm = "0.10"
+cookie_store = { version = "0.22", default-features = false, features = ["serde_json"] }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 futures-timer = "3"
 indexmap = { version = "2", features = ["serde"] }
@@ -36,6 +39,7 @@ tracing = "0.1"
 url = "2"
 
 gpui = { version = "0.2.2", optional = true }
+keyring = { version = "3.6", optional = true, features = ["apple-native", "windows-native", "async-secret-service", "crypto-rust", "async-io"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"], optional = true }
