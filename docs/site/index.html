@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>inertia-gpui</title>
+<meta name="description" content="Native desktop apps on your Inertia.js backend. Your Laravel routes and controllers, rendered by GPUI views, with no browser, WebView or JavaScript.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c1b19'/%3E%3Cpath d='M10 22 16 9l6 13' stroke='%23e0662f' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* One neutral ramp, tinted warm graphite; one accent from Rust's world. */
+  --bg: #f7f6f3;
+  --surface: #ffffff;
+  --surface-2: #efede8;
+  --ink: #1c1b19;
+  --text-2: #4a4843;
+  --muted: #77736b;
+  --line: rgba(28, 27, 25, .1);
+  --accent: #b9400f;
+  --on-accent: #ffffff;
+  --good: #3f7a4f;
+  --bad: #b4322d;
+  --code-bg: #1c1b19;
+  --code-ink: #e6e3dc;
+  --code-muted: #8b877e;
+  --code-key: #e5946a;
+  --code-str: #cdb98e;
+  --code-fn: #a9c4b6;
+  --shadow: 0 1px 2px rgba(28, 27, 25, .06), 0 8px 24px rgba(28, 27, 25, .08);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141312;
+    --surface: #1b1a18;
+    --surface-2: #232220;
+    --ink: #edebe6;
+    --text-2: #bdb9b0;
+    --muted: #8d897f;
+    --line: rgba(237, 235, 230, .09);
+    --accent: #ea7a45;
+    --on-accent: #141312;
+    --good: #7fb08b;
+    --bad: #e07a73;
+    --code-bg: #0f0e0d;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "IBM Plex Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+code, pre, .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+h1, h2, h3 { font-weight: 600; line-height: 1.15; margin: 0; }
+p { margin: 0; }
+.wrap { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* Navigation: logo, links, one button */
+nav.top { border-bottom: 1px solid var(--line); }
+nav.top .wrap { display: flex; align-items: center; gap: 32px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; text-decoration: none; }
+.brand svg { width: 20px; height: 20px; color: var(--accent); }
+nav.top .links { display: flex; align-items: center; gap: 24px; margin-left: auto; font-size: 15px; color: var(--text-2); }
+nav.top .links a { text-decoration: none; transition: color .15s ease; }
+nav.top .links a:hover { color: var(--ink); }
+
+.btn { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; font-weight: 500; font-size: 15px; text-decoration: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background-color .15s ease, border-color .15s ease; }
+.btn:hover { background: var(--surface-2); }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+nav.top .btn { height: 36px; font-size: 14px; }
+
+/* Hero: asymmetric split, the window is the one rich element */
+.hero { padding: 80px 0 96px; }
+.hero .grid { display: grid; grid-template-columns: 5fr 6fr; gap: 64px; align-items: center; }
+.hero h1 { font-size: 52px; letter-spacing: -0.02em; margin-bottom: 20px; }
+.hero .lead { font-size: 18px; color: var(--text-2); max-width: 30em; margin-bottom: 32px; }
+.ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+.trace { margin-top: 40px; font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+.trace b { font-weight: 500; color: var(--text-2); }
+
+.window { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.window .bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 13px; color: var(--muted); }
+.window .bar i { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+.window .bar span { margin-left: 8px; }
+.window .bar .state { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.window .bar .state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--good); }
+.app { display: grid; grid-template-columns: 148px 1fr; min-height: 380px; }
+.app aside { border-right: 1px solid var(--line); padding: 16px 8px; display: grid; align-content: start; gap: 4px; font-size: 14px; color: var(--text-2); }
+.app aside a { display: block; height: 32px; line-height: 32px; padding: 0 12px; border-radius: 6px; text-decoration: none; }
+.app aside a.on { background: var(--surface-2); color: var(--ink); font-weight: 500; }
+.app main { padding: 20px 24px; }
+.app .head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.app .head h3 { font-size: 18px; }
+.app .head span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.app table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.app td { height: 44px; border-bottom: 1px solid var(--line); }
+.app td:first-child { width: 40px; }
+.app td.meta { text-align: right; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.app td small { display: block; font-size: 12px; color: var(--muted); line-height: 1.3; }
+.initials { width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); display: grid; place-items: center; font-size: 12px; font-weight: 500; }
+.app form { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.app label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.app .input { height: 36px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; color: var(--ink); background: var(--surface); }
+.app .input.err { border-color: var(--bad); }
+.app .msg { font-size: 12px; color: var(--bad); }
+.app .flash { margin-top: 16px; font-size: 13px; color: var(--good); }
+
+/* Sections */
+section { padding: 96px 0; border-top: 1px solid var(--line); }
+.head2 { max-width: 640px; margin-bottom: 48px; }
+.head2 h2 { font-size: 32px; letter-spacing: -0.01em; margin-bottom: 12px; }
+.head2 p { color: var(--text-2); font-size: 17px; }
+
+/* How it works: one panel, three panes */
+.panes { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--code-bg); }
+.pane + .pane { border-left: 1px solid rgba(255, 255, 255, .08); }
+.pane header { display: flex; gap: 12px; align-items: baseline; padding: 16px 20px 0; font-size: 13px; color: var(--code-muted); }
+.pane header b { font-weight: 500; color: var(--code-ink); font-family: "IBM Plex Sans", sans-serif; font-size: 14px; }
+.pane pre { margin: 0; padding: 12px 20px 20px; color: var(--code-ink); font-size: 13px; line-height: 1.7; overflow-x: auto; }
+.pane .k { color: var(--code-key); }
+.pane .s { color: var(--code-str); }
+.pane .f { color: var(--code-fn); }
+.pane .c { color: var(--code-muted); }
+
+/* Features: a list, not a card grid */
+.features { display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; }
+.feature { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding: 20px 0; border-top: 1px solid var(--line); }
+.feature h3 { font-size: 16px; font-weight: 500; }
+.feature p { color: var(--text-2); font-size: 15px; }
+.feature code { font-size: 13px; color: var(--ink); }
+
+/* Architecture */
+.arch { display: grid; grid-template-columns: 6fr 5fr; gap: 64px; align-items: start; }
+.stack { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.layer { display: grid; grid-template-columns: 132px 1fr; gap: 16px; align-items: center; height: 52px; padding: 0 20px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-2); }
+.layer:first-child { border-top: 0; }
+.layer .mono { font-size: 13px; color: var(--muted); }
+.layer.gpui .mono { color: var(--accent); }
+.layer.server { background: var(--surface-2); }
+.notes { display: grid; gap: 24px; }
+.notes h3 { font-size: 16px; font-weight: 500; margin-bottom: 4px; }
+.notes p { color: var(--text-2); font-size: 15px; }
+
+/* Download */
+.download { display: grid; grid-template-columns: 5fr 6fr; gap: 64px; align-items: start; }
+.download .head2 { margin-bottom: 24px; }
+.platforms { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.platform { display: grid; grid-template-columns: 1fr auto 20px; gap: 16px; align-items: center; height: 56px; padding: 0 20px; border-top: 1px solid var(--line); text-decoration: none; transition: background-color .15s ease; }
+.platform:first-child { border-top: 0; }
+.platform:hover { background: var(--surface-2); }
+.platform span { font-weight: 500; }
+.platform .mono { font-size: 13px; color: var(--muted); }
+.platform svg { width: 16px; height: 16px; color: var(--muted); }
+.download .fine { margin-top: 16px; font-size: 14px; color: var(--muted); }
+
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 24px; }
+footer .links { margin-left: auto; display: flex; gap: 24px; }
+footer a { text-decoration: none; transition: color .15s ease; }
+footer a:hover { color: var(--ink); }
+
+@media (max-width: 960px) {
+  .hero .grid, .arch, .download { grid-template-columns: 1fr; gap: 48px; }
+  .panes { grid-template-columns: 1fr; }
+  .pane + .pane { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+  .features { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .wrap { padding: 0 16px; }
+  nav.top .links a.wide { display: none; }
+  .hero { padding: 48px 0 64px; }
+  .hero h1 { font-size: 36px; }
+  section { padding: 64px 0; }
+  .head2 h2 { font-size: 26px; }
+  .app { grid-template-columns: 1fr; }
+  .app aside { display: none; }
+  .app form { grid-template-columns: 1fr; }
+  .app tr:nth-child(n+3) { display: none; }
+  .feature { grid-template-columns: 1fr; gap: 4px; }
+  .layer { grid-template-columns: 1fr; gap: 0; height: auto; padding: 12px 16px; }
+}
+</style>
+</head>
+<body>
+
+<nav class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16 10 4l5 12"/></svg>
+      inertia-gpui
+    </a>
+    <div class="links">
+      <a href="guide/introduction.html">Guide</a>
+      <a href="api/inertia_gpui/index.html">API</a>
+      <a class="wide" href="https://github.com/YannBirba/inertia-gpui">GitHub</a>
+      <a class="btn" href="guide/getting-started.html">Get started</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap grid">
+    <div>
+      <h1>Native desktop apps on your Inertia backend</h1>
+      <p class="lead">Your Laravel routes, controllers, validation and sessions stay as they are. inertia-gpui renders each page with a GPUI view, with no browser, WebView or JavaScript.</p>
+      <div class="ctas">
+        <a class="btn primary" href="guide/getting-started.html">Read the guide</a>
+        <a class="btn" href="#download">Download the demo app</a>
+      </div>
+      <div class="trace mono" aria-label="The visit behind the window">
+        <span><b>GET</b> /users · X-Inertia: true</span>
+        <span>→ 200 · component Users/Index · version demo-1</span>
+        <span>→ mounted UsersIndex view in 38 ms</span>
+      </div>
+    </div>
+
+    <div class="window" role="img" aria-label="A native GPUI window showing the users page of an Inertia app, with a validation error and a flash message">
+      <div class="bar"><i></i><i></i><i></i><span>Acme Admin — Users</span><span class="state">Live</span></div>
+      <div class="app">
+        <aside>
+          <a>Dashboard</a>
+          <a class="on">Users</a>
+          <a>Orders</a>
+          <a>Documents</a>
+          <a>Settings</a>
+        </aside>
+        <main>
+          <div class="head"><h3>Users</h3><span>3 of 3</span></div>
+          <table>
+            <tr><td><span class="initials">AL</span></td><td>Ada Lovelace<small>ada@acme.test</small></td><td class="meta">Admin</td></tr>
+            <tr><td><span class="initials">AT</span></td><td>Alan Turing<small>alan@acme.test</small></td><td class="meta">Mar 4</td></tr>
+            <tr><td><span class="initials">GH</span></td><td>Grace Hopper<small>grace@acme.test</small></td><td class="meta">Today</td></tr>
+          </table>
+          <form>
+            <label>Name<span class="input">Katherine Johnson</span></label>
+            <label>Email<span class="input err">katherine@</span><span class="msg">The email field must be a valid email address</span></label>
+          </form>
+          <div class="flash">User created</div>
+        </main>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="how">
+  <div class="wrap">
+    <div class="head2">
+      <h2>The server sends pages, GPUI draws them</h2>
+      <p>Inertia already separates what to show from how to show it. inertia-gpui speaks the protocol and hands each page to the view registered for its component.</p>
+    </div>
+    <div class="panes">
+      <div class="pane">
+        <header><span class="mono">01</span><b>Controller</b>unchanged</header>
+<pre><span class="k">return</span> Inertia::<span class="f">render</span>(
+  <span class="s">'Users/Index'</span>, [
+    <span class="s">'users'</span> =&gt; User::<span class="f">all</span>(),
+    <span class="s">'stats'</span> =&gt; Inertia::<span class="f">defer</span>(
+      <span class="k">fn</span> () =&gt; <span class="f">stats</span>()
+    ),
+  ]
+);</pre>
+      </div>
+      <div class="pane">
+        <header><span class="mono">02</span><b>Page object</b>JSON</header>
+<pre>{
+  <span class="s">"component"</span>: <span class="s">"Users/Index"</span>,
+  <span class="s">"props"</span>: { <span class="s">"users"</span>: [ … ] },
+  <span class="s">"url"</span>: <span class="s">"/users"</span>,
+  <span class="s">"version"</span>: <span class="s">"demo-1"</span>,
+  <span class="s">"deferredProps"</span>: {
+    <span class="s">"default"</span>: [<span class="s">"stats"</span>]
+  }
+}</pre>
+      </div>
+      <div class="pane">
+        <header><span class="mono">03</span><b>GPUI view</b>native</header>
+<pre><span class="k">impl</span> <span class="f">InertiaPage</span> <span class="k">for</span> UsersIndex {
+  <span class="k">fn</span> <span class="f">new</span>(page: &amp;Page, …) -&gt; Self {
+    Self {
+      users: page.<span class="f">prop</span>(<span class="s">"users"</span>)…,
+    }
+  }
+}
+
+registry.<span class="f">register</span>::&lt;UsersIndex&gt;(
+  <span class="s">"Users/Index"</span>,
+);</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="head2">
+      <h2>The whole protocol</h2>
+      <p>Props merge with the rules of the official JavaScript client, so a page behaves the same in the browser and on the desktop.</p>
+    </div>
+    <div class="features">
+      <div class="feature"><h3>Partial reloads</h3><p><code>only</code>, <code>except</code>, <code>reset</code>, merged, prepended and deep-merged props, matched by key</p></div>
+      <div class="feature"><h3>Deferred and once props</h3><p>Deferred props load after the first render; once props are remembered by the client and skipped by the server</p></div>
+      <div class="feature"><h3>Live props</h3><p>Laravel Reverb over WebSockets, with channels authorized by your session and props reloaded when an event arrives</p></div>
+      <div class="feature"><h3>Forms and uploads</h3><p>Server-side validation errors, error bags, submission state, multipart uploads with progress</p></div>
+      <div class="feature"><h3>Infinite scroll</h3><p>Pages merged into the same view, URL kept; prefetched pages open without a request</p></div>
+      <div class="feature"><h3>Polling</h3><p>Partial reloads on an interval, paused while the window is inactive</p></div>
+      <div class="feature"><h3>Session</h3><p>Cookie jar, Laravel CSRF tokens, redirects followed within your backend's origin</p></div>
+      <div class="feature"><h3>History</h3><p>Back and forward without a request; cleared on logout, never written to disk</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="architecture">
+  <div class="wrap arch">
+    <div class="stack" role="img" aria-label="The library's layers, from the GPUI adapter down to your server">
+      <div class="layer gpui"><span class="mono">gpui</span>InertiaApp, PageRegistry, Navigator, Poll</div>
+      <div class="layer"><span class="mono">navigation</span>Visits, history, cancellation, prefetch</div>
+      <div class="layer"><span class="mono">props, forms</span>Merge engine, deferred and once props, Form</div>
+      <div class="layer"><span class="mono">realtime</span>Pusher protocol, Reverb, reconnection</div>
+      <div class="layer"><span class="mono">transport</span>reqwest, cookies, CSRF, redirects</div>
+      <div class="layer server"><span class="mono">your server</span>Inertia v3 over HTTP and WebSocket</div>
+    </div>
+    <div>
+      <div class="head2" style="margin-bottom:32px">
+        <h2>Only the top layer knows GPUI</h2>
+        <p>The layers below are plain Rust with runtime-independent futures, so the client also works in a CLI, a test suite or another toolkit.</p>
+      </div>
+      <div class="notes">
+        <div><h3>Off the UI thread</h3><p>The network runs on its own threads; a result is applied only if its view still exists</p></div>
+        <div><h3>No stale pages</h3><p>A new navigation cancels the previous one, and late responses are discarded</p></div>
+        <div><h3>Tested against a real server</h3><p>Contract tests over HTTP and WebSocket, and end-to-end tests of the demo app</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap download">
+    <div>
+      <div class="head2">
+        <h2>Try the demo app</h2>
+        <p>A desktop app that goes through every feature: users with validation, deferred and live props, infinite scroll, uploads, login and logout. Its demo backend is built in, so it runs on its own.</p>
+      </div>
+      <a class="btn" href="https://github.com/YannBirba/inertia-gpui/releases">All releases</a>
+    </div>
+    <div>
+      <div class="platforms">
+        <a class="platform" href="https://github.com/YannBirba/inertia-gpui/releases/latest"><span>macOS</span><span class="mono">Apple silicon · tar.gz</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4.5 7.5 8 11l3.5-3.5M3 14h10"/></svg></a>
+        <a class="platform" href="https://github.com/YannBirba/inertia-gpui/releases/latest"><span>Windows</span><span class="mono">x86_64 · zip</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4.5 7.5 8 11l3.5-3.5M3 14h10"/></svg></a>
+        <a class="platform" href="https://github.com/YannBirba/inertia-gpui/releases/latest"><span>Linux</span><span class="mono">x86_64 · tar.gz</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4.5 7.5 8 11l3.5-3.5M3 14h10"/></svg></a>
+      </div>
+      <p class="fine">Not signed yet: on macOS, right-click and choose Open the first time</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>inertia-gpui · MIT license</span>
+    <div class="links">
+      <a href="guide/introduction.html">Guide</a>
+      <a href="api/inertia_gpui/index.html">API reference</a>
+      <a href="https://github.com/YannBirba/inertia-gpui/blob/main/docs/RFC-001.md">RFC</a>
+      <a href="https://github.com/YannBirba/inertia-gpui">GitHub</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

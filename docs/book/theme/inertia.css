@@ -1,0 +1,165 @@
+/* inertia-gpui theme for mdBook: the landing page's palette and type.
+   One warm graphite ramp, one Rust-orange accent, IBM Plex. */
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap");
+
+.light, .rust {
+  --bg: #f7f6f3;
+  --fg: #2b2a27;
+  --sidebar-bg: #efede8;
+  --sidebar-fg: #4a4843;
+  --sidebar-non-existant: #a19d94;
+  --sidebar-active: #b9400f;
+  --sidebar-spacer: rgba(28, 27, 25, .1);
+  --scrollbar: #d4d1c9;
+  --icons: #77736b;
+  --icons-hover: #1c1b19;
+  --links: #b9400f;
+  --inline-code-color: #1c1b19;
+  --theme-popup-bg: #ffffff;
+  --theme-popup-border: rgba(28, 27, 25, .1);
+  --theme-hover: #e6e3dc;
+  --quote-bg: #efede8;
+  --quote-border: #b9400f;
+  --warning-border: #b9400f;
+  --table-border-color: rgba(28, 27, 25, .1);
+  --table-header-bg: #efede8;
+  --table-alternate-bg: #f7f6f3;
+  --searchbar-border-color: rgba(28, 27, 25, .14);
+  --searchbar-bg: #ffffff;
+  --searchbar-fg: #1c1b19;
+  --searchbar-shadow-color: transparent;
+  --searchresults-header-fg: #77736b;
+  --searchresults-border-color: rgba(28, 27, 25, .1);
+  --searchresults-li-bg: #efede8;
+  --search-mark-bg: #f3d9c4;
+  --code-surface: #ffffff;
+  --code-line: rgba(28, 27, 25, .1);
+  --heading: #1c1b19;
+  --inline-code-bg: #e9e6e0;
+}
+
+.coal, .navy, .ayu {
+  --bg: #141312;
+  --fg: #d6d3cc;
+  --sidebar-bg: #1b1a18;
+  --sidebar-fg: #bdb9b0;
+  --sidebar-non-existant: #6b675f;
+  --sidebar-active: #ea7a45;
+  --sidebar-spacer: rgba(237, 235, 230, .09);
+  --scrollbar: #3a3835;
+  --icons: #8d897f;
+  --icons-hover: #edebe6;
+  --links: #ea7a45;
+  --inline-code-color: #edebe6;
+  --theme-popup-bg: #1b1a18;
+  --theme-popup-border: rgba(237, 235, 230, .09);
+  --theme-hover: #2a2926;
+  --quote-bg: #1b1a18;
+  --quote-border: #ea7a45;
+  --warning-border: #ea7a45;
+  --table-border-color: rgba(237, 235, 230, .09);
+  --table-header-bg: #1b1a18;
+  --table-alternate-bg: #141312;
+  --searchbar-border-color: rgba(237, 235, 230, .12);
+  --searchbar-bg: #1b1a18;
+  --searchbar-fg: #edebe6;
+  --searchbar-shadow-color: transparent;
+  --searchresults-header-fg: #8d897f;
+  --searchresults-border-color: rgba(237, 235, 230, .09);
+  --searchresults-li-bg: #1b1a18;
+  --search-mark-bg: #5a3420;
+  --code-surface: #0f0e0d;
+  --code-line: rgba(237, 235, 230, .09);
+  --heading: #edebe6;
+  --inline-code-bg: #262522;
+}
+
+html {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+code, pre, kbd { font-family: "IBM Plex Mono", ui-monospace, monospace !important; }
+.content { font-size: 1.6rem; line-height: 1.7; }
+.content main { max-width: 760px; }
+
+.content h1, .content h2, .content h3, .content h4 {
+  font-weight: 600;
+  color: var(--heading);
+  line-height: 1.2;
+}
+.content h1 { font-size: 3.2rem; letter-spacing: -0.02em; margin-top: 1.2em; }
+.content h2 { font-size: 2.4rem; letter-spacing: -0.01em; margin-top: 2em; padding-bottom: .4em; border-bottom: 1px solid var(--table-border-color); }
+.content h3 { font-size: 1.8rem; margin-top: 1.6em; }
+.content a:link, .content a:visited { text-decoration: none; }
+.content a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.content .header:link, .content .header:visited { color: var(--heading); }
+
+/* Code */
+:not(pre) > code, :not(pre) > code.hljs {
+  background: var(--inline-code-bg);
+  color: var(--inline-code-color);
+  padding: .1em .4em;
+  border-radius: 4px;
+  font-size: .86em;
+}
+pre {
+  border: 1px solid var(--code-line);
+  border-radius: 12px;
+  padding: 0 !important;
+}
+pre > code.hljs, pre > code {
+  background: var(--code-surface) !important;
+  border-radius: 12px;
+  padding: 16px 20px !important;
+  font-size: 1.35rem;
+  line-height: 1.65;
+}
+pre > .buttons { top: 8px; right: 8px; }
+
+/* Tables */
+table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--table-border-color); border-radius: 12px; overflow: hidden; width: 100%; font-size: 1.45rem; }
+table thead th { font-weight: 500; text-align: left; }
+table td, table th { border: 0; border-bottom: 1px solid var(--table-border-color); padding: 8px 16px; }
+table tr:last-child td { border-bottom: 0; }
+table thead tr { background: var(--table-header-bg); }
+
+/* Callouts */
+blockquote { border-left: 2px solid var(--quote-border); border-top: 0; border-bottom: 0; border-radius: 0 8px 8px 0; padding: 8px 20px; margin: 24px 0; }
+
+/* Sidebar */
+.sidebar { font-size: 1.45rem; border-right: 1px solid var(--sidebar-spacer); }
+.chapter li.part-title { font-size: 1.3rem; font-weight: 500; color: var(--icons); margin: 24px 0 4px; padding: 0 .6em; }
+.chapter li.chapter-item { margin-top: 4px; }
+.chapter li a { border-radius: 6px; padding: 4px 8px; transition: background-color .15s ease, color .15s ease; }
+.chapter li a.active { background: var(--theme-hover); color: var(--heading); font-weight: 500; }
+.chapter li a:hover { background: var(--theme-hover); color: var(--heading); }
+.sidebar .sidebar-scrollbox { padding: 20px 16px; }
+.inertia-home { display: flex; align-items: center; gap: 8px; padding: 4px 8px 16px; margin-bottom: 8px; border-bottom: 1px solid var(--sidebar-spacer); font-weight: 600; font-size: 1.6rem; color: var(--heading) !important; text-decoration: none !important; }
+.inertia-home .mark { width: 20px; height: 20px; display: grid; place-items: center; flex: none; color: var(--sidebar-active); }
+
+/* Top bar */
+#menu-bar { border-bottom: 1px solid var(--table-border-color) !important; background: var(--bg); }
+.menu-title { font-weight: 600; font-size: 1.7rem; }
+
+/* Previous / next */
+.nav-chapters { border-radius: 12px; transition: background-color .15s ease; }
+.nav-chapters:hover { background: var(--theme-hover); }
+
+/* Syntax highlighting: few hues, all from the landing page */
+.light pre .hljs, .rust pre .hljs { color: #2b2a27; }
+.light .hljs-keyword, .rust .hljs-keyword, .light .hljs-selector-tag, .rust .hljs-selector-tag { color: #b9400f; }
+.light .hljs-string, .rust .hljs-string, .light .hljs-symbol, .rust .hljs-symbol { color: #7a5c1e; }
+.light .hljs-title, .rust .hljs-title, .light .hljs-section, .rust .hljs-section, .light .hljs-function, .rust .hljs-function { color: #3f6a58; }
+.light .hljs-type, .rust .hljs-type, .light .hljs-built_in, .rust .hljs-built_in, .light .hljs-class, .rust .hljs-class { color: #3f6a58; }
+.light .hljs-number, .rust .hljs-number, .light .hljs-literal, .rust .hljs-literal { color: #b9400f; }
+.light .hljs-comment, .rust .hljs-comment, .light .hljs-quote, .rust .hljs-quote { color: #8d897f; }
+.light .hljs-attr, .rust .hljs-attr, .light .hljs-attribute, .rust .hljs-attribute, .light .hljs-variable, .rust .hljs-variable, .light .hljs-meta, .rust .hljs-meta { color: #4a4843; }
+
+.coal pre .hljs, .navy pre .hljs, .ayu pre .hljs { color: #e6e3dc; }
+.coal .hljs-keyword, .navy .hljs-keyword, .ayu .hljs-keyword, .coal .hljs-selector-tag, .navy .hljs-selector-tag { color: #e5946a; }
+.coal .hljs-string, .navy .hljs-string, .ayu .hljs-string, .coal .hljs-symbol, .navy .hljs-symbol { color: #cdb98e; }
+.coal .hljs-title, .navy .hljs-title, .ayu .hljs-title, .coal .hljs-section, .navy .hljs-section, .coal .hljs-function, .navy .hljs-function { color: #a9c4b6; }
+.coal .hljs-type, .navy .hljs-type, .ayu .hljs-type, .coal .hljs-built_in, .navy .hljs-built_in, .coal .hljs-class, .navy .hljs-class { color: #a9c4b6; }
+.coal .hljs-number, .navy .hljs-number, .ayu .hljs-number, .coal .hljs-literal, .navy .hljs-literal { color: #e5946a; }
+.coal .hljs-comment, .navy .hljs-comment, .ayu .hljs-comment, .coal .hljs-quote, .navy .hljs-quote { color: #8b877e; }
+.coal .hljs-attr, .navy .hljs-attr, .ayu .hljs-attr, .coal .hljs-attribute, .navy .hljs-attribute, .coal .hljs-variable, .navy .hljs-variable, .coal .hljs-meta, .navy .hljs-meta { color: #bdb9b0; }
