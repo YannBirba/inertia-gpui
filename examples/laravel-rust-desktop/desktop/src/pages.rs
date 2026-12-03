@@ -549,15 +549,23 @@ impl Live {
         self.page.get("order.status").and_then(Value::as_str)
     }
 
-    /// Ship the order (it broadcasts to every listener, this window included).
+    /// Move the order to its next status (it broadcasts to every listener,
+    /// this window included). The new status shows at once, optimistically;
+    /// a failure puts the old one back.
     pub fn ship(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let options = VisitOptions::post(json!({}))
+            .preserve_state()
+            .optimistic(|props| {
+                let mut order = props.get("order").cloned().unwrap_or_else(|| json!({}));
+                let next = match order["status"].as_str() {
+                    Some("pending") => "shipped",
+                    _ => "delivered",
+                };
+                order["status"] = json!(next);
+                json!({ "order": order })
+            });
         self.inertia
-            .submit(
-                "/orders/1/ship",
-                VisitOptions::post(json!({})).preserve_state(),
-                window,
-                cx,
-            )
+            .submit("/orders/1/ship", options, window, cx)
             .detach();
     }
 }

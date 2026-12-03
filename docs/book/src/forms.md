@@ -46,6 +46,38 @@ On success the server usually redirects to another page, which `InertiaApp` moun
 component comes back: the view is kept, so is the text being typed, and `form.error("email")` returns
 the message.
 
+## Optimistic updates
+
+To show the result of a mutation before the server answers, give the visit an optimistic update, like
+the JavaScript client's `router.optimistic()`. It receives the current props and returns the props to
+change:
+
+```rust,ignore
+let options = self
+    .form
+    .start(Method::Post)
+    .optimistic(|props| {
+        let mut todos = props["todos"].as_array().cloned().unwrap_or_default();
+        todos.push(json!({ "title": "Write the docs", "done": false }));
+        json!({ "todos": todos })
+    });
+self.inertia.submit("/todos", options, window, cx).detach();
+```
+
+The view's `page_updated` receives the updated page right away. When the visit ends, the update is
+dropped:
+
+| The visit... | The page shows |
+|---|---|
+| succeeds | the server's props |
+| fails validation | the server's props, unchanged, with the errors |
+| fails (HTTP or network error), is cancelled, or its task is dropped | the props from before the update |
+
+The client keeps the server's page apart (`client.confirmed_page()`), and the history only records that
+one. Several updates can be pending at once (background visits). If another page arrives in the
+meantime, a poll or a live prop, the update runs again on its props, so it must only depend on its
+input. An update applies to the page it was made on, not to the next one.
+
 ## CSRF
 
 Nothing to do: on every mutation the client sends the `XSRF-TOKEN` cookie back in `X-XSRF-TOKEN`, like

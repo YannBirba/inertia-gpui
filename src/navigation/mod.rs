@@ -6,4 +6,6 @@ pub mod visit;
 
 pub use history::{History, HistoryEntry};
 pub use router::{Client, ClientConfig, ClientError, VersionPolicy};
-pub use visit::{PageUpdate, ScrollMergeIntent, VisitError, VisitOptions, VisitOutcome};
+pub use visit::{
+    OptimisticFn, PageUpdate, ScrollMergeIntent, VisitError, VisitOptions, VisitOutcome,
+};

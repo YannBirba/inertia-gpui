@@ -10,7 +10,7 @@ use inertia_gpui::forms::Form;
 use inertia_gpui::gpui::{
     InertiaApp, InertiaEvent, InertiaPage, Navigator, PageRegistry, Poll, Status,
 };
-use inertia_gpui::transport::Method;
+use inertia_gpui::transport::{HttpResponse, Method};
 use inertia_gpui::{Client, ClientConfig, Page, VisitOptions};
 use serde_json::{Value, json};
 use support::*;
@@ -488,4 +488,44 @@ fn infinite_scroll_merges_pages_into_the_same_view(cx: &mut TestAppContext) {
         )
     });
     assert!(!more, "no page after the last one");
+}
+
+#[gpui::test]
+fn optimistic_updates_reach_the_view_at_once_and_roll_back_on_failure(cx: &mut TestAppContext) {
+    let mock = Mock::new();
+    mock.reply(page(users_page(json!([{ "name": "Ada" }]))));
+    let failure = mock.reply_later();
+    let (app, cx) = setup(cx, &mock);
+    visit(&app, cx, "/users", VisitOptions::get());
+    let view = users_view(&app, cx);
+
+    // Submitted from the view itself, while it's being updated.
+    view.update_in(cx, |view, window, cx| {
+        let options = view.form.start(Method::Post).optimistic(|props| {
+            let mut users = props["users"].as_array().cloned().unwrap_or_default();
+            users.push(json!({ "name": "Grace" }));
+            json!({ "users": users })
+        });
+        view.inertia.submit("/users", options, window, cx).detach();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.users,
+            vec![json!({ "name": "Ada" }), json!({ "name": "Grace" })]
+        );
+    });
+
+    let _ = failure.send(HttpResponse {
+        status: 500,
+        body: b"Server Error".to_vec(),
+        ..HttpResponse::default()
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.users, vec![json!({ "name": "Ada" })]);
+    });
+    app.read_with(cx, |app, _| {
+        assert!(matches!(app.status(), Status::Failed(_)));
+    });
 }

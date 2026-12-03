@@ -228,12 +228,16 @@ impl InertiaApp {
             cx.notify();
         }
         let is_async = options.is_async;
+        let optimistic = options.optimistic.is_some();
         let visit = self.client.visit(url, options);
+        if optimistic {
+            self.show_optimistic(window, cx);
+        }
 
         cx.spawn_in(window, async move |this, cx| {
             let result = visit.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                this.handle(&result, is_async, window, cx)
+                this.settle(&result, is_async, optimistic, window, cx)
             });
             result
         })
@@ -246,14 +250,54 @@ impl InertiaApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<VisitOutcome, VisitError>> {
+        let optimistic = options.optimistic.is_some();
         let reload = self.client.reload(options);
+        if optimistic {
+            self.show_optimistic(window, cx);
+        }
         cx.spawn_in(window, async move |this, cx| {
             let result = reload.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                this.handle(&result, true, window, cx)
+                this.settle(&result, true, optimistic, window, cx)
             });
             result
         })
+    }
+
+    /// Handle a visit's result. When an optimistic visit installed no page,
+    /// the view still shows the update: hand it the rolled-back page.
+    fn settle(
+        &mut self,
+        result: &Result<VisitOutcome, VisitError>,
+        is_async: bool,
+        optimistic: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.handle(result, is_async, window, cx);
+        let installed = matches!(result, Ok(VisitOutcome::Page(_)));
+        if optimistic && !installed {
+            self.show_current(window, cx);
+        }
+    }
+
+    /// Hand an optimistic update to the mounted view. Deferred: the view
+    /// that started the visit is usually being updated right now.
+    fn show_optimistic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, |this, window, cx| this.show_current(window, cx));
+    }
+
+    /// Hand the client's current page (optimistic updates included) to the
+    /// mounted view, if it renders that component.
+    fn show_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.client.page() else {
+            return;
+        };
+        if let Some(mounted) = &self.mounted
+            && mounted.component == page.component
+        {
+            mounted.update(&page, window, cx);
+        }
     }
 
     /// Load the next (`Append`) or previous (`Prepend`) page of an infinite
