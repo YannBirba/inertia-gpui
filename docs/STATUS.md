@@ -79,7 +79,7 @@ Status of the RFC-001 plan ([RFC-001.md](RFC-001.md)). ✅ done and tested · �
 | Public docs | ✅ Guide (mdBook) + API reference on GitHub Pages (`docs/book`, `.github/workflows/pages.yml`) |
 | Full example | ✅ The kitchen sink (`examples/laravel-rust-desktop`), with the backend embedded |
 | Downloadable binaries | 🟡 `.github/workflows/release.yml` builds Linux, macOS and Windows on `v*` tags. Not signed |
-| crates.io release | ⏳ |
+| crates.io release | 🟡 Ready: `cargo publish --dry-run` passes (0.3.0, 48 files), LICENSE, CHANGELOG, MSRV 1.88 checked in CI, public enums `#[non_exhaustive]`. docs.rs builds without `gpui` (the `xattr` issue below); the full API is on Pages. Publishing needs the owner's crates.io token |
 
 ## Next
 

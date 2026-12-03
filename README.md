@@ -19,9 +19,12 @@ reference). The design is described in [docs/RFC-001.md](docs/RFC-001.md), and w
 
 ```toml
 [dependencies]
-inertia-gpui = { version = "0.1", features = ["gpui"] }
+inertia-gpui = { version = "0.3", features = ["gpui"] }
 gpui = "0.2.2"
 ```
+
+Rust 1.88 or later. On Linux, if GPUI fails to build with `cannot find value ENOATTR`, patch its `xattr`
+dependency as described in [Getting started](https://yannbirba.github.io/inertia-gpui/guide/getting-started.html).
 
 Write one GPUI view per Inertia component:
 

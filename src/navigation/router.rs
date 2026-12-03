@@ -559,10 +559,10 @@ impl Client {
             for (name, value) in extra_headers {
                 set(&name, value);
             }
-            if method.is_mutation() {
-                if let Some(token) = inner.cookies.get(&url, &inner.config.xsrf_cookie) {
-                    set(&inner.config.xsrf_header, token);
-                }
+            if method.is_mutation()
+                && let Some(token) = inner.cookies.get(&url, &inner.config.xsrf_cookie)
+            {
+                set(&inner.config.xsrf_header, token);
             }
             if let Some(cookie) = inner.cookies.header_for(&url) {
                 set("cookie", cookie);
@@ -703,6 +703,7 @@ fn save_history(inner: &Inner) {
 
 /// Why a client couldn't be created.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ClientError {
     /// The base URL isn't valid.
     #[error("invalid base URL `{0}`")]
@@ -1021,10 +1022,10 @@ fn build_request(
     if !snapshot.once_props.is_empty() {
         set(headers::EXCEPT_ONCE_PROPS, snapshot.once_props.join(","));
     }
-    if options.is_partial() {
-        if let Some(component) = &snapshot.component {
-            set(headers::PARTIAL_COMPONENT, component.clone());
-        }
+    if options.is_partial()
+        && let Some(component) = &snapshot.component
+    {
+        set(headers::PARTIAL_COMPONENT, component.clone());
     }
     let only: Vec<&str> = options
         .only
@@ -1053,10 +1054,11 @@ fn build_request(
     }
 
     // The CSRF token only goes back to the backend that set it.
-    if method.is_mutation() && url.origin() == inner.config.base_url.origin() {
-        if let Some(token) = inner.cookies.get(url, &inner.config.xsrf_cookie) {
-            set(&inner.config.xsrf_header, token);
-        }
+    if method.is_mutation()
+        && url.origin() == inner.config.base_url.origin()
+        && let Some(token) = inner.cookies.get(url, &inner.config.xsrf_cookie)
+    {
+        set(&inner.config.xsrf_header, token);
     }
     if let Some(referer) = snapshot
         .referer

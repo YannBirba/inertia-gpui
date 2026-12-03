@@ -27,6 +27,7 @@ pub enum PresenceChange {
 
 /// Something the driver has to do.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Action {
     /// Send a text frame.
     Send(String),

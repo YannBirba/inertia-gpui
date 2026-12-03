@@ -157,6 +157,7 @@ pub type ProgressFn = Arc<dyn Fn(Progress) + Send + Sync>;
 
 /// Why a request didn't produce a response.
 #[derive(Debug, Clone, thiserror::Error)]
+#[non_exhaustive]
 pub enum TransportError {
     /// The server couldn't be reached.
     #[error("could not connect: {0}")]

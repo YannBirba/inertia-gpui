@@ -32,6 +32,7 @@ pub enum Status {
 
 /// Events published by [`InertiaApp`]; subscribe with `cx.subscribe`.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum InertiaEvent {
     /// A page was installed.
     Navigated {
@@ -181,14 +182,13 @@ impl InertiaApp {
     }
 
     fn on_realtime(&mut self, event: RealtimeEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if let RealtimeEvent::Broadcast(broadcast) = &event {
-            if let Some(options) =
+        if let RealtimeEvent::Broadcast(broadcast) = &event
+            && let Some(options) =
                 self.live
                     .on_event(&broadcast.channel, &broadcast.event, Instant::now())
-            {
-                tracing::debug!(event = broadcast.event, props = ?options.only, "live props reload");
-                self.reload(options, window, cx).detach();
-            }
+        {
+            tracing::debug!(event = broadcast.event, props = ?options.only, "live props reload");
+            self.reload(options, window, cx).detach();
         }
         cx.emit(InertiaEvent::Realtime(event));
     }
